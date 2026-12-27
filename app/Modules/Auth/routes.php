@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Auth\Http\AuthController;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 return static function (Router $router): void {
     $router->prefix('api/v1/auth')->name('api.v1.auth.')->group(static function (Router $router): void {

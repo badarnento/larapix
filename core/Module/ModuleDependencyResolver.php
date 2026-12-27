@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Module;
+namespace Larapix\Core\Module;
 
 /**
  * Validates module uniqueness and dependencies, then computes a deterministic

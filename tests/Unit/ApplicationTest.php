@@ -3,17 +3,17 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Events\Dispatcher as IlluminateEventDispatcherContract;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\LifecycleException;
-use Larapi\Core\Application\LifecycleStage;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Application\Uuid;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\AuthenticatableInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\LifecycleException;
+use Larapix\Core\Application\LifecycleStage;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Application\Uuid;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Http\RequestContext;
 use Psr\Log\LoggerInterface;
 
 it('boots via bootstrap/app.php with all 13 lifecycle stages and all 4 backend extensions disabled by default', function (): void {
@@ -75,7 +75,7 @@ it('registers and boots custom service providers and dispatches events via Illum
         public function register(ContainerInterface $container): void
         {
             $this->events[] = 'register';
-            $container->singleton('demo.greeting', static fn(): string => 'hello-larapi');
+            $container->singleton('demo.greeting', static fn(): string => 'hello-larapix');
         }
 
         public function boot(ApplicationInterface $app): void
@@ -98,7 +98,7 @@ it('registers and boots custom service providers and dispatches events via Illum
     $dispatcher->dispatch('demo.event', ['ok']);
 
     expect($events)->toBe(['register', 'boot'])
-        ->and($app->container()->make('demo.greeting'))->toBe('hello-larapi')
+        ->and($app->container()->make('demo.greeting'))->toBe('hello-larapix')
         ->and($captured)->toBe('ok');
 });
 

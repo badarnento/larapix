@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Otp;
 
-use Larapi\Core\Application\ConfigurationException;
+use Larapix\Core\Application\ConfigurationException;
 use Psr\Log\LoggerInterface;
 
 /**

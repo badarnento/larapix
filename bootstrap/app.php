@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Contracts\ServiceProviderInterface;
-use Larapi\Core\Extension\ExtensionInterface;
-use Larapi\Core\Module\ModuleManifest;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Contracts\ServiceProviderInterface;
+use Larapix\Core\Extension\ExtensionInterface;
+use Larapix\Core\Module\ModuleManifest;
 
 $basePath = dirname(__DIR__);
 $app = new Application($basePath);

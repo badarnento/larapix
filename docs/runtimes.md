@@ -1,6 +1,6 @@
 # HTTP Runtimes & Performance Baseline
 
-All 4 supported HTTP execution modes share the **exact same** `Larapi\Core\Http\HttpKernel`, `Router`, middleware stack, validation, exception rendering, and application modules.
+All 3 supported HTTP execution runtimes share the **exact same** `Larapix\Core\Http\HttpKernel`, `Router`, middleware stack, validation, exception rendering, and application modules.
 
 ---
 
@@ -9,7 +9,7 @@ All 4 supported HTTP execution modes share the **exact same** `Larapi\Core\Http\
 ```text
 core/Runtime/
 ├── HttpRuntimeInterface.php       # Shared runtime contract
-├── SingleRequestRuntime.php       # Built-in Server, FrankenPHP Classic, PHP-FPM + Nginx
+├── SingleRequestRuntime.php       # Built-in Server and PHP-FPM + Nginx
 ├── FrankenPhpWorkerRuntime.php    # Persistent worker loop with try/finally cleanup & recycling
 ├── RuntimeManager.php             # Validates config/runtime.php & resolves adapter
 └── router.php                     # PHP Built-in development server router script
@@ -17,21 +17,21 @@ core/Runtime/
 
 | Runtime | Entry Point | Persistence | Best Use Case | Start Command |
 | --- | --- | --- | --- | --- |
-| **PHP Built-in Server** | `public/index.php` + `core/Runtime/router.php` | Per-request | Local development only | `php artisan serve --host=127.0.0.1 --port=8000` |
-| **FrankenPHP Classic** | `public/index.php` | Per-request | Isolated container HTTP | `docker compose --profile frankenphp up --build` |
-| **FrankenPHP Worker** | `public/worker.php` | Persistent (`max_requests`) | High-throughput persistent API handling (`Caddyfile.worker` routes dynamic URLs to `worker.php`) | `docker compose --profile worker up --build` |
-| **PHP-FPM + Nginx** | `public/index.php` (via FastCGI) | Per-request | Traditional FastCGI production stacks | `docker compose --profile fpm up --build` |
+| **PHP Built-in Server** | `public/index.php` + `core/Runtime/router.php` | Per-request | Local development only | `php artisan serve --host=127.0.0.1 --port=8400` (`:8400`) |
+| **FrankenPHP (Worker)** | `public/worker.php` | Persistent (`max_requests`) | High-throughput persistent API handling (`FRANKENPHP_WORKERS=1..N`) | `docker compose --profile frankenphp up --build` (`:8410`) |
+| **PHP-FPM + Nginx** | `public/index.php` (via FastCGI) | Per-request | Traditional share-nothing FastCGI production stacks | `docker compose --profile fpm up --build` (`:8420`) |
 
-> **Verified Live Worker Behavior**: `docker/frankenphp/Caddyfile.worker` sets `php_server { index worker.php; try_files {path} worker.php }`. Verified live inside `dunglas/frankenphp:1-php8.4-bookworm` with `FRANKENPHP_WORKERS=1` and `FRANKENPHP_MAX_REQUESTS=3`: 8 sequential API requests all served from `/app/public/worker.php` with exact **`3 / 3 / 2`** boot-ID reuse and clean worker recycling, while preserving static files (`200`), query strings, `/.env` (`404`), and root JSON `404`.
+> **Verified Live Worker Behavior**: `docker/frankenphp/Caddyfile` runs persistent worker mode directly (`php_server { index worker.php; try_files {path} worker.php }`). Verified live inside `dunglas/frankenphp:1-php8.4-bookworm` with `FRANKENPHP_WORKERS=1` and `FRANKENPHP_MAX_REQUESTS=3`: 8 sequential API requests all served from `/app/public/worker.php` with exact **`3 / 3 / 2`** boot-ID reuse and clean worker recycling, while preserving static files (`200`), query strings, and `/.env` (`404`).
 
 Configure runtime defaults in [config/runtime.php](../config/runtime.php) (via `.env`):
 
 ```dotenv
 HTTP_RUNTIME=builtin          # builtin | frankenphp | fpm
 HTTP_HOST=127.0.0.1
-HTTP_PORT=8000
-FRANKENPHP_MODE=classic       # classic | worker
-FRANKENPHP_WORKERS=4
+HTTP_PORT=8400                # php artisan serve
+FRANKENPHP_PORT=8410          # docker compose --profile frankenphp
+FPM_NGINX_PORT=8420           # docker compose --profile fpm
+FRANKENPHP_WORKERS=4          # set 1 for single persistent worker
 FRANKENPHP_MAX_REQUESTS=1000
 ```
 
@@ -41,7 +41,7 @@ Invalid values fail fast during Lifecycle Stage 2 via `RuntimeConfigValidator`.
 
 ## 2. FrankenPHP Worker Mode Safety Contract
 
-Because FrankenPHP Worker boots `Application` **once per worker process** and reuses memory across requests, Larapi enforces strict per-request isolation:
+Because FrankenPHP Worker boots `Application` **once per worker process** and reuses memory across requests, Larapix enforces strict per-request isolation:
 
 1. **Try/Finally Termination**: Every request in `FrankenPhpWorkerRuntime::run()` calls `HttpKernel::terminate()` inside `finally`.
 2. **All Resets Attempted**: `ResettableRegistry::resetAll()` runs `reset()` on every registered stateful singleton (`RequestContext`, `JwtAuthGuard`, `DatabaseManager` uncommitted transaction rollback) — continuing through remaining services even if one throws, then throwing `ResetFailureException`.

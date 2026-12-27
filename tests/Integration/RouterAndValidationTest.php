@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\FormRequest;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
-use Larapi\Core\Http\Router;
-use Larapi\Core\Http\ValidatorFactory;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\FormRequest;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
+use Larapix\Core\Http\Router;
+use Larapix\Core\Http\ValidatorFactory;
 
 it('dispatches grouped, prefixed, parameterized routes and exposes route metadata', function (): void {
     $app = (new Application(dirname(__DIR__, 2)))->withoutEnvLoading();

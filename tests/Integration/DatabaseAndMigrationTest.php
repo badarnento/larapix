@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 use App\Modules\User\UserRepositoryInterface;
 use Database\Seeders\DatabaseSeeder;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Database\MigrationRunner;
-use Larapi\Core\Database\SeederRunner;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Database\MigrationRunner;
+use Larapix\Core\Database\SeederRunner;
 
 it('keeps database connections lazy during bootstrap and validates default connection config', function (): void {
     /** @var Application $app */
@@ -61,7 +61,7 @@ it('runs native Illuminate migrations, Eloquent CRUD, and DatabaseSeeder against
     expect($roles)->toHaveCount(2)
         ->and($users)->toBe([]);
 
-    // Independent table outside Larapi migrations must survive rollback
+    // Independent table outside Larapix migrations must survive rollback
     $database->connection()->statement('CREATE TABLE external_keep (id INTEGER PRIMARY KEY)');
 
     $rolledBack = $migrator->rollback();

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +11,7 @@ use Illuminate\Database\Schema\Builder as SchemaBuilder;
 use RuntimeException;
 
 /**
- * Clean Larapi migration base class providing `$this->schema()`, `$this->db()`,
+ * Clean Larapix migration base class providing `$this->schema()`, `$this->db()`,
  * and driver-aware per-schema helpers (`$this->table()`, `$this->ensureSchema()`)
  * without static Facades.
  */

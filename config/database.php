@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Application\Env;
+use Larapix\Core\Database\SchemaResolver;
 
 $systemSchema = Env::string('DB_SCHEMA_SYSTEM', SchemaResolver::SYSTEM);
 $credentialsSchema = Env::string('DB_SCHEMA_CREDENTIALS', SchemaResolver::CREDENTIALS);
@@ -41,8 +41,8 @@ return [
             'driver' => 'pgsql',
             'host' => Env::string('DB_HOST', '127.0.0.1'),
             'port' => Env::int('DB_PORT', 5432),
-            'database' => Env::string('DB_DATABASE', 'larapi'),
-            'username' => Env::string('DB_USERNAME', 'larapi'),
+            'database' => Env::string('DB_DATABASE', 'larapix'),
+            'username' => Env::string('DB_USERNAME', 'larapix'),
             'password' => Env::string('DB_PASSWORD', ''),
             'charset' => 'utf8',
             'prefix' => '',
@@ -62,7 +62,7 @@ return [
             'driver' => 'mysql',
             'host' => Env::string('DB_HOST', '127.0.0.1'),
             'port' => Env::int('DB_PORT', 3306),
-            'database' => Env::string('DB_DATABASE', 'larapi'),
+            'database' => Env::string('DB_DATABASE', 'larapix'),
             'username' => Env::string('DB_USERNAME', 'root'),
             'password' => Env::string('DB_PASSWORD', ''),
             'charset' => 'utf8mb4',
@@ -76,7 +76,7 @@ return [
             'driver' => 'sqlsrv',
             'host' => Env::string('DB_HOST', '127.0.0.1'),
             'port' => Env::int('DB_PORT', 1433),
-            'database' => Env::string('DB_DATABASE', 'larapi'),
+            'database' => Env::string('DB_DATABASE', 'larapix'),
             'username' => Env::string('DB_USERNAME', 'sa'),
             'password' => Env::string('DB_PASSWORD', ''),
             'charset' => 'utf8',

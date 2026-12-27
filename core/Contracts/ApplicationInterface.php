@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Contracts;
+namespace Larapix\Core\Contracts;
 
-use Larapi\Core\Application\RuntimeMode;
+use Larapix\Core\Application\RuntimeMode;
 
 interface ApplicationInterface
 {

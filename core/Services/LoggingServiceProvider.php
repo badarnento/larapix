@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Http\RequestContext;
 use Psr\Log\LoggerInterface;
 
 final class LoggingServiceProvider extends ServiceProvider

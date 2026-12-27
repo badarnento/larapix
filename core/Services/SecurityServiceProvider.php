@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\EncrypterInterface;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\EncrypterInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 
 final class SecurityServiceProvider extends ServiceProvider
 {

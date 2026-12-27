@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
-use Larapi\Core\Application\ContainerAdapter;
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\MigrationRunnerInterface;
-use Larapi\Core\Contracts\SeederRunnerInterface;
-use Larapi\Core\Http\ResettableRegistry;
+use Larapix\Core\Application\ContainerAdapter;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\MigrationRunnerInterface;
+use Larapix\Core\Contracts\SeederRunnerInterface;
+use Larapix\Core\Http\ResettableRegistry;
 
 final class DatabaseServiceProvider extends ServiceProvider
 {

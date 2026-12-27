@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Redis;
+namespace Larapix\Extensions\Redis;
 
 use Redis;
 use RuntimeException;

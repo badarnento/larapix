@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Http;
 
 use Closure;
-use Larapi\Core\Contracts\AuthGuardInterface;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Middleware\MiddlewareInterface;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Contracts\AuthGuardInterface;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Middleware\MiddlewareInterface;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AuthenticateMiddleware implements MiddlewareInterface

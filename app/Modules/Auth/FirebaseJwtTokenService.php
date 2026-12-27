@@ -7,8 +7,8 @@ namespace App\Modules\Auth;
 use Firebase\JWT\ExpiredException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\Uuid;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Uuid;
 use Throwable;
 
 /**
@@ -27,7 +27,7 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
         private readonly ?string $secret,
         private readonly string $algorithm = 'HS256',
         private readonly int $ttlSeconds = 900,
-        private readonly string $issuer = 'larapi',
+        private readonly string $issuer = 'larapix',
         private readonly int $leeway = 0,
         private readonly ?string $audience = null,
     ) {}

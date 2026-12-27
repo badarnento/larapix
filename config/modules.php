@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
+use Larapix\Core\Application\Env;
 
 return [
     /*
@@ -18,7 +18,7 @@ return [
 
     /*
      * Enable to discover external Composer module packages declaring
-     * "extra.larapi.modules" in their composer.json.
+     * "extra.larapix.modules" in their composer.json.
      */
     'discover_composer_packages' => Env::bool('MODULES_DISCOVER_COMPOSER', false),
 

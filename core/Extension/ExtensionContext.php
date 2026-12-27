@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Extension;
+namespace Larapix\Core\Extension;
 
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\ResettableRegistry;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\ResettableRegistry;
 
 final readonly class ExtensionContext
 {

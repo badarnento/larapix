@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\User\Http\UserController;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 return static function (Router $router): void {
     $router->prefix('api/v1/users')->name('api.v1.users.')->group(static function (Router $router): void {

@@ -3,14 +3,15 @@
 
 declare(strict_types=1);
 
-/*
-|--------------------------------------------------------------------------
-| Larapi CLI Alias (`php artisan`)
-|--------------------------------------------------------------------------
-|
-| Thin forwarding alias delegating directly to the canonical CLI entrypoint
-| at `bin/larapi`.
-|
-*/
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Console\ConsoleKernel;
 
-require __DIR__ . '/bin/larapi';
+require __DIR__ . '/vendor/autoload.php';
+
+/** @var Application $app */
+$app = require __DIR__ . '/bootstrap/app.php';
+$app->boot(RuntimeMode::Console);
+
+$kernel = new ConsoleKernel($app);
+exit($kernel->handle());

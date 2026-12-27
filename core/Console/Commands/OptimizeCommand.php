@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
 use Illuminate\Contracts\Events\Dispatcher as IlluminateEventDispatcherContract;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\ConfigLoader;
-use Larapi\Core\Application\RuntimeConfigValidator;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\ConfigLoader;
+use Larapix\Core\Application\RuntimeConfigValidator;
+use Larapix\Core\Http\Router;
 use LogicException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;

@@ -2,17 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Application;
+namespace Larapix\Core\Application;
 
-use Larapi\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ConfigInterface;
 
 final class RuntimeConfigValidator
 {
     /** @var list<string> */
     private const VALID_HTTP_DRIVERS = ['builtin', 'frankenphp', 'fpm'];
-
-    /** @var list<string> */
-    private const VALID_FRANKENPHP_MODES = ['classic', 'worker'];
 
     public function validate(ConfigInterface $config): void
     {
@@ -30,22 +27,12 @@ final class RuntimeConfigValidator
             ));
         }
 
-        $port = $config->int('runtime.http.port', 8000);
+        $port = $config->int('runtime.http.port', 8400);
 
         if ($port < 1 || $port > 65535) {
             throw new ConfigurationException(sprintf(
                 'Invalid HTTP port %d. Port must be between 1 and 65535.',
                 $port,
-            ));
-        }
-
-        $mode = $config->string('runtime.frankenphp.mode', 'classic');
-
-        if (! in_array($mode, self::VALID_FRANKENPHP_MODES, true)) {
-            throw new ConfigurationException(sprintf(
-                'Invalid FrankenPHP mode "%s". Expected one of: %s.',
-                $mode,
-                implode(', ', self::VALID_FRANKENPHP_MODES),
             ));
         }
 

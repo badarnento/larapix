@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 /**
  * Qualifies an Eloquent model's table with its logical schema on schema-capable

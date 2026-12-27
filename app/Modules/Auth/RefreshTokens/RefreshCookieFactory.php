@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\RefreshTokens;
 
-use Larapi\Core\Application\ConfigurationException;
+use Larapix\Core\Application\ConfigurationException;
 use Symfony\Component\HttpFoundation\Cookie;
 
 /**
@@ -25,7 +25,7 @@ final readonly class RefreshCookieFactory
 
     public function __construct(
         string $transport = self::TRANSPORT_COOKIE,
-        private string $name = 'larapi_rt',
+        private string $name = 'larapix_rt',
         private string $path = '/api/v1/auth',
         private ?string $domain = null,
         private bool $secure = false,

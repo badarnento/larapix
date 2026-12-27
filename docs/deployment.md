@@ -1,6 +1,6 @@
 # Docker & Production Deployment
 
-Larapi ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and profile-based [docker-compose.yml](../docker-compose.yml) supporting FrankenPHP Classic, FrankenPHP Worker, and PHP-FPM + Nginx without duplicating Composer dependency installs.
+Larapix ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and profile-based [docker-compose.yml](../docker-compose.yml) supporting FrankenPHP (persistent worker pool) and PHP-FPM + Nginx without duplicating Composer dependency installs.
 
 ---
 
@@ -9,9 +9,9 @@ Larapi ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and 
 | Stage / Target | Base Image | Purpose |
 | --- | --- | --- |
 | `vendor-base` | `composer:2` | Installs locked `--no-dev` Composer dependencies with BuildKit cache mount (shared across all targets). |
-| `release-source` | `vendor-base` | Copies allowlisted release files (`app`, `bin`, `bootstrap`, `config`, `core`, `database`, `extensions`, `public`, `routes`, `artisan`, `Caddyfile.*`, `preload.php`) and builds an authoritative classmap autoloader. Never copies `.env`, `tests/`, or `docs/`. |
+| `release-source` | `vendor-base` | Copies allowlisted release files (`app`, `bootstrap`, `config`, `core`, `database`, `extensions`, `public`, `routes`, `artisan`, `Caddyfile`, `preload.php`) and builds an authoritative classmap autoloader. Never copies `.env`, `tests/`, or `docs/`. |
 | `frankenphp-ext-builder` | `dunglas/frankenphp:1-php8.4-bookworm` | Compiles `pdo_sqlite`, `pdo_pgsql`, `pdo_mysql`, `opcache`, `zip`, `pcntl` against the exact FrankenPHP ABI. |
-| **`frankenphp`** (final) | `dunglas/frankenphp:1-php8.4-bookworm` | Non-root user (`larapi`), `php.ini-production` + `98-production.ini` (`display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, `expose_php=Off`), OPcache + JIT + preload, `composer check-platform-reqs --no-dev`, Caddyfile classic/worker switching via `FRANKENPHP_MODE`, HTTP healthcheck. |
+| **`frankenphp`** (final) | `dunglas/frankenphp:1-php8.4-bookworm` | Non-root user (`larapix`), `php.ini-production` + `98-production.ini` (`display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, `expose_php=Off`), OPcache + JIT + preload, `composer check-platform-reqs --no-dev`, persistent worker pool (`FRANKENPHP_WORKERS=1..N`), HTTP healthcheck. |
 | `fpm-ext-builder` | `php:8.4-fpm-bookworm` | Compiles native PDO/OPcache/zip extensions against the PHP-FPM ABI. |
 | **`php-fpm`** (final) | `php:8.4-fpm-bookworm` | Non-root user (`www-data`), `php.ini-production` + `98-production.ini`, tuned `www.conf`, OPcache + JIT + preload, fail-fast platform check, FastCGI `/fpm-ping` healthcheck. |
 | **`nginx`** (final) | `nginx:1.27-alpine` | Self-contained unprivileged `nginx` companion packaging `public/` from `release-source` and forwarding PHP requests to `php-fpm:9000`. |
@@ -23,31 +23,39 @@ Larapi ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and 
 HTTP runtime profiles are mutually exclusive; infrastructure profiles (`postgres`, `redis`) are opt-in:
 
 ```bash
-# FrankenPHP Classic + PostgreSQL
+# FrankenPHP (Persistent Worker — tune FRANKENPHP_WORKERS=1..N) + PostgreSQL
 docker compose --profile frankenphp --profile postgres up --build
 
-# FrankenPHP Worker + PostgreSQL + Redis
-docker compose --profile worker --profile postgres --profile redis up --build
+# FrankenPHP + PostgreSQL + Redis
+docker compose --profile frankenphp --profile postgres --profile redis up --build
 
 # PHP-FPM + Nginx + PostgreSQL
 docker compose --profile fpm --profile postgres up --build
 ```
 
-Use `HTTP_PORT=8090` (or any free host port) if port `8080` is occupied on your machine.
+### Dedicated `84xx` Host Ports
+
+Each HTTP runtime exposes its own host port by default (overridable via `.env`) so local PHP and Docker profiles never collide:
+
+| Runtime | Env Var | Default Host Port |
+| --- | --- | ---: |
+| **PHP Built-in (`php artisan serve`)** | `HTTP_PORT` | **`8400`** |
+| **FrankenPHP (Worker)** | `FRANKENPHP_PORT` | **`8410`** |
+| **PHP-FPM + Nginx** | `FPM_NGINX_PORT` | **`8420`** |
 
 Run migrations and seed inside a running container:
 
 ```bash
-docker compose exec frankenphp-worker php artisan migrate
-docker compose exec frankenphp-worker php artisan db:seed
-docker compose exec frankenphp-worker php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
+docker compose exec frankenphp php artisan migrate
+docker compose exec frankenphp php artisan db:seed
+docker compose exec frankenphp php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
 ```
 
-> **Host vs. Container Database Host**: Local PHP (`php artisan serve`) uses `DB_HOST=127.0.0.1`, while [docker-compose.yml](../docker-compose.yml) uses `DOCKER_DB_HOST=postgres` (and `DOCKER_REDIS_HOST=redis`) so a local `.env` never breaks container-to-container networking. All runtime feature flags (`FEATURE_*`, `HEALTH_CHECK_DB`, `RATE_LIMIT_*`, `CORS_*`) are forwarded consistently to `frankenphp-classic`, `frankenphp-worker`, and `php-fpm`.
+> **Host vs. Container Database Host**: Local PHP (`php artisan serve`) uses `DB_HOST=127.0.0.1`, while [docker-compose.yml](../docker-compose.yml) uses `DOCKER_DB_HOST=postgres` (and `DOCKER_REDIS_HOST=redis`) so a local `.env` never breaks container-to-container networking. All runtime feature flags (`FEATURE_*`, `HEALTH_CHECK_DB`, `RATE_LIMIT_*`, `CORS_*`) are forwarded consistently to `frankenphp` and `php-fpm`.
 
 ---
 
-> **Release-Safe Storage Separation**: [docker-compose.yml](../docker-compose.yml) mounts only durable data volumes (`larapi_logs:/app/storage/logs` and `larapi_app_data:/app/storage/app`). `/app/storage/framework/cache` stays private and ephemeral per container release (and can also be redirected via `LARAPI_CACHE_PATH`), preventing stale `config.php`, `modules.php`, or `routes.php` caches from leaking across deployments.
+> **Release-Safe Storage Separation**: [docker-compose.yml](../docker-compose.yml) mounts only durable data volumes (`larapix_logs:/app/storage/logs` and `larapix_app_data:/app/storage/app`). `/app/storage/framework/cache` stays private and ephemeral per container release (and can also be redirected via `LARAPIX_CACHE_PATH`), preventing stale `config.php`, `modules.php`, or `routes.php` caches from leaking across deployments.
 >
 > **Redis Extension Note**: The `redis` Compose profile starts a Redis server container. Enabling `FEATURE_REDIS=true` additionally requires compiling or installing `ext-redis` (`phpredis`) in the application image.
 

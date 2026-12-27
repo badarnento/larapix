@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 /*
 |--------------------------------------------------------------------------

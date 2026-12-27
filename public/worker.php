@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Runtime\HttpRuntimeInterface;
+use Larapix\Core\Runtime\HttpRuntimeInterface;
 
 /*
 |--------------------------------------------------------------------------
-| Larapi FrankenPHP Worker Mode Entry Point
+| Larapix FrankenPHP Worker Entry Point
 |--------------------------------------------------------------------------
 |
 | Boots the application once per worker process and handles requests inside
@@ -19,10 +19,10 @@ ignore_user_abort(true);
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-/** @var Closure(?string=, ?string=): HttpRuntimeInterface $runtimeFactory */
+/** @var Closure(?string=): HttpRuntimeInterface $runtimeFactory */
 $runtimeFactory = require dirname(__DIR__) . '/bootstrap/runtime.php';
 
-$exitCode = $runtimeFactory('frankenphp', 'worker')->run();
+$exitCode = $runtimeFactory('frankenphp')->run();
 
 if ($exitCode !== 0) {
     exit($exitCode);

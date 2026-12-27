@@ -20,18 +20,18 @@ use App\Modules\Auth\RefreshTokens\DatabaseRefreshTokenRepository;
 use App\Modules\Auth\RefreshTokens\RefreshCookieFactory;
 use App\Modules\Auth\RefreshTokens\RefreshTokenRepositoryInterface;
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\AuthGuardInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\PasswordHasherInterface;
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Http\RequestContext;
-use Larapi\Core\Http\ResettableRegistry;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\AuthGuardInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Http\RequestContext;
+use Larapix\Core\Http\ResettableRegistry;
+use Larapix\Core\Http\Router;
 use Psr\Log\LoggerInterface;
 
 final class AuthServiceProvider extends ServiceProvider
@@ -47,7 +47,7 @@ final class AuthServiceProvider extends ServiceProvider
                 secret: is_string($rawSecret) ? $rawSecret : null,
                 algorithm: $config->string('auth.jwt.algorithm', 'HS256'),
                 ttlSeconds: $config->int('auth.jwt.ttl', 900),
-                issuer: $config->string('auth.jwt.issuer', 'larapi'),
+                issuer: $config->string('auth.jwt.issuer', 'larapix'),
                 leeway: $config->int('auth.jwt.leeway', 0),
                 audience: is_string($rawAudience) && trim($rawAudience) !== '' ? trim($rawAudience) : null,
             );
@@ -59,7 +59,7 @@ final class AuthServiceProvider extends ServiceProvider
 
             return new RefreshCookieFactory(
                 transport: $config->string('auth.refresh_token.transport', RefreshCookieFactory::TRANSPORT_COOKIE),
-                name: $config->string('auth.refresh_token.cookie.name', 'larapi_rt'),
+                name: $config->string('auth.refresh_token.cookie.name', 'larapix_rt'),
                 path: $config->string('auth.refresh_token.cookie.path', '/api/v1/auth'),
                 domain: is_string($rawDomain) && trim($rawDomain) !== '' ? trim($rawDomain) : null,
                 secure: $config->bool('auth.refresh_token.cookie.secure', false),

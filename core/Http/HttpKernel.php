@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 use Closure;
 use Illuminate\Http\Request as IlluminateRequest;
-use Larapi\Core\Application\ContainerAdapter;
+use Larapix\Core\Application\ContainerAdapter;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;

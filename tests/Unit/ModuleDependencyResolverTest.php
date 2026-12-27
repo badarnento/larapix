@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Module\ModuleDependencyResolver;
-use Larapi\Core\Module\ModuleException;
-use Larapi\Core\Module\ModuleManifest;
+use Larapix\Core\Module\ModuleDependencyResolver;
+use Larapix\Core\Module\ModuleException;
+use Larapix\Core\Module\ModuleManifest;
 
 function makeManifest(string $name, array $dependencies = [], bool $enabled = true): ModuleManifest
 {

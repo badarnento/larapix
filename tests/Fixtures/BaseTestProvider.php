@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures;
 
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ContainerInterface;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ContainerInterface;
 
 final class BaseTestProvider extends ServiceProvider
 {

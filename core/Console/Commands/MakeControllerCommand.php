@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
-use Larapi\Core\Application\Application;
+use Larapix\Core\Application\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -81,8 +81,8 @@ declare(strict_types=1);
 namespace {$namespace};
 
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\RequestContext;
 
 final class {$name}
 {

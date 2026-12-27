@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Extensions\Filesystem\StorageInterface;
-use Larapi\Extensions\Queue\JobInterface;
-use Larapi\Extensions\Queue\QueueDispatcherInterface;
-use Larapi\Extensions\Queue\QueueWorker;
-use Larapi\Extensions\Redis\PhpRedisClient;
-use Larapi\Extensions\Redis\RedisClientInterface;
-use Larapi\Extensions\Scheduler\SchedulerInterface;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Extensions\Filesystem\StorageInterface;
+use Larapix\Extensions\Queue\JobInterface;
+use Larapix\Extensions\Queue\QueueDispatcherInterface;
+use Larapix\Extensions\Queue\QueueWorker;
+use Larapix\Extensions\Redis\PhpRedisClient;
+use Larapix\Extensions\Redis\RedisClientInterface;
+use Larapix\Extensions\Scheduler\SchedulerInterface;
 
 it('processes jobs safely with Queue extension and isolates job failures', function (): void {
     /** @var Application $app */
@@ -85,7 +85,7 @@ it('evaluates cron expressions and executes only due tasks in Scheduler extensio
 });
 
 it('stores files safely with Filesystem extension and blocks path traversal', function (): void {
-    $tempRoot = sys_get_temp_dir() . '/larapi-fs-' . bin2hex(random_bytes(4));
+    $tempRoot = sys_get_temp_dir() . '/larapix-fs-' . bin2hex(random_bytes(4));
 
     try {
         /** @var Application $app */
@@ -96,9 +96,9 @@ it('stores files safely with Filesystem extension and blocks path traversal', fu
 
         $storage = $app->container()->make(StorageInterface::class);
 
-        expect($storage->put('reports/summary.txt', 'hello-larapi'))->toBeTrue()
+        expect($storage->put('reports/summary.txt', 'hello-larapix'))->toBeTrue()
             ->and($storage->exists('reports/summary.txt'))->toBeTrue()
-            ->and($storage->get('reports/summary.txt'))->toBe('hello-larapi')
+            ->and($storage->get('reports/summary.txt'))->toBe('hello-larapix')
             ->and($storage->files('reports'))->toBe(['reports/summary.txt'])
             ->and($storage->delete('reports/summary.txt'))->toBeTrue()
             ->and($storage->exists('reports/summary.txt'))->toBeFalse();

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
-use Larapi\Core\Application\Application;
+use Larapix\Core\Application\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -74,8 +74,8 @@ final class MakeMigrationCommand extends Command
 declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
-use Larapi\Core\Database\Migration;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\Migration;
+use Larapix\Core\Database\SchemaResolver;
 
 return new class extends Migration {
     public function up(): void

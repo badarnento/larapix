@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 use InvalidArgumentException;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\SeederRunnerInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\SeederRunnerInterface;
 
 final class SeederRunner implements SeederRunnerInterface
 {

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 use Illuminate\Database\Migrations\DatabaseMigrationRepository;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
-use Larapi\Core\Contracts\MigrationRunnerInterface;
+use Larapix\Core\Contracts\MigrationRunnerInterface;
 
 /**
  * Integrates illuminate/database's native Migrator and DatabaseMigrationRepository

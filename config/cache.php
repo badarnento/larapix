@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
+use Larapix\Core\Application\Env;
 
 return [
     'default' => Env::string('CACHE_STORE', 'file'),
 
-    'prefix' => Env::string('CACHE_PREFIX', 'larapi_cache'),
+    'prefix' => Env::string('CACHE_PREFIX', 'larapix_cache'),
 
     'stores' => [
         'array' => [

@@ -20,7 +20,6 @@ RUN --mount=type=cache,target=/tmp/composer-cache \
 # ==============================================================================
 FROM vendor-base AS release-source
 COPY app ./app
-COPY bin ./bin
 COPY bootstrap ./bootstrap
 COPY config ./config
 COPY core ./core
@@ -29,8 +28,7 @@ COPY extensions ./extensions
 COPY public ./public
 COPY routes ./routes
 COPY artisan ./artisan
-COPY docker/frankenphp/Caddyfile.classic ./docker/frankenphp/Caddyfile.classic
-COPY docker/frankenphp/Caddyfile.worker ./docker/frankenphp/Caddyfile.worker
+COPY docker/frankenphp/Caddyfile ./docker/frankenphp/Caddyfile
 COPY docker/php-fpm/preload.php ./docker/php-fpm/preload.php
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-interaction
 
@@ -48,7 +46,7 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 # ==============================================================================
-# Stage 4a: Slim production FrankenPHP image (Classic & Worker modes)
+# Stage 4a: Slim production FrankenPHP image (Persistent Worker Mode)
 # ==============================================================================
 FROM dunglas/frankenphp:1-php8.4-bookworm AS frankenphp
 WORKDIR /app
@@ -61,42 +59,41 @@ RUN set -eux; \
         libsqlite3-0 \
         libzip4; \
     rm -rf /var/lib/apt/lists/*; \
-    groupadd -g 1000 larapi; \
-    useradd -u 1000 -g larapi -m -s /bin/sh larapi; \
+    groupadd -g 1000 larapix; \
+    useradd -u 1000 -g larapix -m -s /bin/sh larapix; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
     mkdir -p /data/caddy /config/caddy /app/storage/logs /app/storage/app /app/storage/cache /app/storage/framework/cache; \
-    chown -R larapi:larapi /data /config /app/storage
+    chown -R larapix:larapix /data /config /app/storage
 
 COPY --from=frankenphp-ext-builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=frankenphp-ext-builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/php-fpm/production.ini /usr/local/etc/php/conf.d/98-production.ini
 COPY docker/php-fpm/opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
-COPY --from=release-source --chown=root:larapi /app /app
-COPY --chmod=0755 docker/frankenphp/entrypoint.sh /usr/local/bin/larapi-entrypoint
+COPY --from=release-source --chown=root:larapix /app /app
+COPY --chmod=0755 docker/frankenphp/entrypoint.sh /usr/local/bin/larapix-entrypoint
 
 # Verify PHP platform requirements against final runtime without retaining Composer binary
 RUN --mount=from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
     set -eux; \
     php /tmp/composer check-platform-reqs --no-dev --no-interaction; \
-    chown -R larapi:larapi /app/storage
+    chown -R larapix:larapix /app/storage
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
     HTTP_RUNTIME=frankenphp \
-    FRANKENPHP_MODE=classic \
     FRANKENPHP_WORKERS=4 \
     FRANKENPHP_MAX_REQUESTS=1000 \
     XDG_CONFIG_HOME=/config \
     XDG_DATA_HOME=/data
 
-USER larapi
+USER larapix
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/api/v1/health || exit 1
 
-ENTRYPOINT ["/usr/local/bin/larapi-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/larapix-entrypoint"]
 
 # ==============================================================================
 # Stage 3b: Compile native PHP extensions against exact PHP-FPM 8.4 ABI
@@ -133,7 +130,7 @@ COPY --from=fpm-ext-builder /usr/local/lib/php/extensions/ /usr/local/lib/php/ex
 COPY --from=fpm-ext-builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/php-fpm/production.ini /usr/local/etc/php/conf.d/98-production.ini
 COPY docker/php-fpm/opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
-COPY docker/php-fpm/www.conf /usr/local/etc/php-fpm.d/zz-larapi.conf
+COPY docker/php-fpm/www.conf /usr/local/etc/php-fpm.d/zz-larapix.conf
 COPY --from=release-source --chown=root:www-data /app /app
 
 RUN --mount=from=composer:2,source=/usr/bin/composer,target=/tmp/composer \

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 interface SeederInterface
 {

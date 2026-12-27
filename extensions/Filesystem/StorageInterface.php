@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Filesystem;
+namespace Larapix\Extensions\Filesystem;
 
 interface StorageInterface
 {

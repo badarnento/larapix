@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Queue;
+namespace Larapix\Extensions\Queue;
 
-use Larapi\Core\Http\ResettableRegistry;
+use Larapix\Core\Http\ResettableRegistry;
 use Psr\Log\LoggerInterface;
 use Throwable;
 

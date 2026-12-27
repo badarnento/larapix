@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\ContainerAdapter;
+use Larapix\Core\Application\ContainerAdapter;
 
 it('binds transient, singleton, instance, and scoped services accurately', function (): void {
     $container = new ContainerAdapter();

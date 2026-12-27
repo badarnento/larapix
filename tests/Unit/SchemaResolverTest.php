@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\ConfigRepository;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Application\ConfigRepository;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Database\SchemaResolver;
 
 it('qualifies tables per logical schema on pgsql and sqlsrv and falls back cleanly on sqlite and mysql', function (): void {
     $config = new ConfigRepository([

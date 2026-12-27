@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 use Illuminate\Database\Connection;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\ConfigInterface;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\ConfigInterface;
 
 /**
  * Driver-aware database schema resolver.
@@ -158,7 +158,7 @@ final class SchemaResolver
             return $table;
         }
 
-        $meta = $connection->getConfig('_larapi_schemas');
+        $meta = $connection->getConfig('_larapix_schemas');
 
         if (! is_array($meta) || ($meta['enabled'] ?? false) !== true) {
             return $table;
@@ -172,7 +172,7 @@ final class SchemaResolver
 
     public static function ensureSchemaFromConfig(Connection $connection, string $logicalSchema): void
     {
-        $meta = $connection->getConfig('_larapi_schemas');
+        $meta = $connection->getConfig('_larapix_schemas');
 
         if (! is_array($meta) || ($meta['enabled'] ?? false) !== true) {
             return;
@@ -186,7 +186,7 @@ final class SchemaResolver
 
     public static function ensureAllSchemasFromConfig(Connection $connection): void
     {
-        $meta = $connection->getConfig('_larapi_schemas');
+        $meta = $connection->getConfig('_larapix_schemas');
 
         if (! is_array($meta) || ($meta['enabled'] ?? false) !== true) {
             return;
@@ -204,7 +204,7 @@ final class SchemaResolver
 
     public static function dropSchemaFromConfig(Connection $connection, string $logicalSchema): void
     {
-        $meta = $connection->getConfig('_larapi_schemas');
+        $meta = $connection->getConfig('_larapix_schemas');
 
         if (! is_array($meta) || ($meta['enabled'] ?? false) !== true) {
             return;

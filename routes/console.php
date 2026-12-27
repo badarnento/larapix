@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Modules\Auth\CreateAdminCommand;
 use App\Modules\Auth\RefreshTokens\PruneRefreshTokensCommand;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Console\ConsoleKernel;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Console\ConsoleKernel;
 
 /*
 |--------------------------------------------------------------------------

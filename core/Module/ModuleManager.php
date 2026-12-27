@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Module;
+namespace Larapix\Core\Module;
 
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ServiceProviderInterface;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ServiceProviderInterface;
+use Larapix\Core\Http\Router;
 
 final class ModuleManager
 {

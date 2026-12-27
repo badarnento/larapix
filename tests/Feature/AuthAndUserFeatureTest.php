@@ -15,14 +15,14 @@ use App\Modules\Auth\UserCredentialsProviderInterface;
 use App\Modules\User\UserRepositoryInterface;
 use Database\Seeders\DatabaseSeeder;
 use Firebase\JWT\JWT;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Database\MigrationRunner;
-use Larapi\Core\Database\SeederRunner;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Database\MigrationRunner;
+use Larapix\Core\Database\SeederRunner;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
@@ -111,7 +111,7 @@ function sendJson(
     ];
 }
 
-function provisionTestAdmin(Application $app, string $email = 'admin@larapi.test', string $password = 'AdminSecret123!'): void
+function provisionTestAdmin(Application $app, string $email = 'admin@larapix.test', string $password = 'AdminSecret123!'): void
 {
     $rbac = $app->container()->make(RbacRepositoryInterface::class);
     $rbac->seedDefaults();
@@ -132,7 +132,7 @@ function backdatePreviousRefreshRotation(Application $app, string $previousPlain
 
     $db = $app->container()->make(DatabaseManager::class);
     $db->connection()
-        ->table($db->table(\Larapi\Core\Database\SchemaResolver::CREDENTIALS, 'refresh_sessions'))
+        ->table($db->table(\Larapix\Core\Database\SchemaResolver::CREDENTIALS, 'refresh_sessions'))
         ->where('previous_token_hash', $hash)
         ->update(['rotated_at' => gmdate('Y-m-d H:i:s', time() - $secondsAgo)]);
 }
@@ -177,7 +177,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
         'email' => 'alice@example.com',
         'password' => 'SecretPass123!',
     ]);
-    $rtCookie = $aliceLogin['cookies']['larapi_rt'] ?? null;
+    $rtCookie = $aliceLogin['cookies']['larapix_rt'] ?? null;
 
     expect($aliceLogin['status'])->toBe(200)
         ->and($aliceLogin['body']['data']['token_type'])->toBe('Bearer')
@@ -226,7 +226,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
 
     // 7. Provisioned Admin has full RBAC permissions
     $adminLogin = sendJson($kernel, 'POST', '/api/v1/auth/login', [
-        'email' => 'admin@larapi.test',
+        'email' => 'admin@larapix.test',
         'password' => 'AdminSecret123!',
     ]);
     expect($adminLogin['status'])->toBe(200);
@@ -319,7 +319,7 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     $aliceId = (int) $alice['body']['data']['id'];
 
     $adminToken = (string) sendJson($kernel, 'POST', '/api/v1/auth/login', [
-        'email' => 'admin@larapi.test',
+        'email' => 'admin@larapix.test',
         'password' => 'AdminSecret123!',
     ])['body']['data']['access_token'];
 
@@ -329,7 +329,7 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
         'password' => 'SecretPass123!',
     ]);
     $a1 = (string) $login1['body']['data']['access_token'];
-    $r1 = (string) $login1['cookies']['larapi_rt']->getValue();
+    $r1 = (string) $login1['cookies']['larapix_rt']->getValue();
 
     // Promote Alice to `admin` via RBAC endpoint
     $synced = sendJson($kernel, 'PUT', '/api/v1/auth/users/' . $aliceId . '/roles', [
@@ -342,12 +342,12 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', ['refresh_token' => $r1])['status'])->toBe(401);
 
     // Refresh via cookie R1 -> rotates in-place to R2 + A2 (with updated `admin` permissions)
-    $refreshed = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $r1]);
+    $refreshed = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $r1]);
     expect($refreshed['status'])->toBe(200)
         ->and(array_key_exists('refresh_token', $refreshed['body']['data']))->toBeFalse()
         ->and(array_key_exists('user', $refreshed['body']['data']))->toBeFalse();
 
-    $r2 = (string) $refreshed['cookies']['larapi_rt']->getValue();
+    $r2 = (string) $refreshed['cookies']['larapix_rt']->getValue();
     $a2 = (string) $refreshed['body']['data']['access_token'];
     expect($r2)->not->toBe($r1);
 
@@ -356,18 +356,18 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     expect(sendJson($kernel, 'GET', '/api/v1/auth/roles', [], $a2)['status'])->toBe(200);
 
     // GRACE WINDOW (<= 30s): replaying R1 within 30s returns 401 WITHOUT revoking active session R2/A2
-    $graceReplay = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $r1]);
+    $graceReplay = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $r1]);
     expect($graceReplay['status'])->toBe(401);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $a2)['status'])->toBe(200);
 
     // PAST GRACE WINDOW (> 30s): replaying R1 revokes the entire session (both R2 and A2 die immediately!)
     backdatePreviousRefreshRotation($app, $r1, 60);
-    $reuseAttack = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $r1]);
+    $reuseAttack = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $r1]);
     expect($reuseAttack['status'])->toBe(401)
         ->and($reuseAttack['body']['message'])->toContain('reuse detected');
 
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $a2)['status'])->toBe(401);
-    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $r2])['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $r2])['status'])->toBe(401);
 
     // AUTH_MAX_SESSIONS=2: login S1, S2 (both active), S3 -> S1 evicted immediately while S2 & S3 remain active
     $s1 = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'alice-refresh@example.com', 'password' => 'SecretPass123!']);
@@ -375,30 +375,30 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     $s3 = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'alice-refresh@example.com', 'password' => 'SecretPass123!']);
 
     $aS1 = (string) $s1['body']['data']['access_token'];
-    $rS1 = (string) $s1['cookies']['larapi_rt']->getValue();
+    $rS1 = (string) $s1['cookies']['larapix_rt']->getValue();
     $aS2 = (string) $s2['body']['data']['access_token'];
-    $rS2 = (string) $s2['cookies']['larapi_rt']->getValue();
+    $rS2 = (string) $s2['cookies']['larapix_rt']->getValue();
     $aS3 = (string) $s3['body']['data']['access_token'];
-    $rS3 = (string) $s3['cookies']['larapi_rt']->getValue();
+    $rS3 = (string) $s3['cookies']['larapix_rt']->getValue();
 
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS1)['status'])->toBe(401);
-    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $rS1])['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $rS1])['status'])->toBe(401);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS2)['status'])->toBe(200);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS3)['status'])->toBe(200);
 
     // Single-session logout via cookie revokes S2 (and clears cookie) without affecting S3
-    $logoutS2 = sendJson($kernel, 'POST', '/api/v1/auth/logout', [], null, ['larapi_rt' => $rS2]);
+    $logoutS2 = sendJson($kernel, 'POST', '/api/v1/auth/logout', [], null, ['larapix_rt' => $rS2]);
     expect($logoutS2['status'])->toBe(200)
         ->and($logoutS2['body']['data']['revoked'])->toBeTrue()
-        ->and($logoutS2['cookies']['larapi_rt']->getExpiresTime())->toBeLessThan(time());
+        ->and($logoutS2['cookies']['larapix_rt']->getExpiresTime())->toBeLessThan(time());
 
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS2)['status'])->toBe(401);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS3)['status'])->toBe(200);
 
     // Logout using ONLY an EXPIRED Bearer access token (no cookie!) revokes that exact session
     $secret = (string) $app->config()->get('auth.jwt.secret');
-    $issuer = $app->config()->string('auth.jwt.issuer', 'larapi');
-    $expiredSid = \Larapi\Core\Application\Uuid::generate();
+    $issuer = $app->config()->string('auth.jwt.issuer', 'larapix');
+    $expiredSid = \Larapix\Core\Application\Uuid::generate();
     $expiredBearer = JWT::encode([
         'iss' => $issuer,
         'sub' => (string) $aliceId,
@@ -421,14 +421,14 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     $expiredLogout = sendJson($kernel, 'POST', '/api/v1/auth/logout', [], $expiredBearer);
     expect($expiredLogout['status'])->toBe(200)
         ->and($expiredLogout['body']['data']['revoked'])->toBeTrue();
-    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $expiredRt])['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $expiredRt])['status'])->toBe(401);
 
     // Logout-all revokes S3 immediately
     $logoutAll = sendJson($kernel, 'POST', '/api/v1/auth/logout-all', [], $aS3);
     expect($logoutAll['status'])->toBe(200)
         ->and($logoutAll['body']['data']['revoked_sessions'])->toBeGreaterThanOrEqual(1);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aS3)['status'])->toBe(401);
-    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $rS3])['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $rS3])['status'])->toBe(401);
 
     // Change password revokes active sessions and invalidates active access token immediately
     $sessionC = sendJson($kernel, 'POST', '/api/v1/auth/login', [
@@ -436,7 +436,7 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
         'password' => 'SecretPass123!',
     ]);
     $accessC = (string) $sessionC['body']['data']['access_token'];
-    $refreshC = (string) $sessionC['cookies']['larapi_rt']->getValue();
+    $refreshC = (string) $sessionC['cookies']['larapix_rt']->getValue();
 
     expect(sendJson($kernel, 'POST', '/api/v1/auth/change-password', [
         'current_password' => 'WrongPass999!',
@@ -456,7 +456,7 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
         ->and($changed['body']['data']['revoked_sessions'])->toBeGreaterThanOrEqual(1);
 
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $accessC)['status'])->toBe(401);
-    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapi_rt' => $refreshC])['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $refreshC])['status'])->toBe(401);
     expect(sendJson($kernel, 'POST', '/api/v1/auth/login', [
         'email' => 'alice-refresh@example.com',
         'password' => 'NewSecretPass456!',
@@ -506,8 +506,8 @@ it('supports configurable body and both refresh transport modes cleanly', functi
     ]);
     expect($bothLogin['status'])->toBe(200)
         ->and($bothLogin['body']['data']['refresh_token'])->toBeString()
-        ->and($bothLogin['cookies']['larapi_rt'] ?? null)->toBeInstanceOf(Cookie::class)
-        ->and($bothLogin['cookies']['larapi_rt']->getValue())->toBe($bothLogin['body']['data']['refresh_token']);
+        ->and($bothLogin['cookies']['larapix_rt'] ?? null)->toBeInstanceOf(Cookie::class)
+        ->and($bothLogin['cookies']['larapix_rt']->getValue())->toBe($bothLogin['body']['data']['refresh_token']);
 });
 
 it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both OFF by default', function (): void {
@@ -619,7 +619,7 @@ it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both 
     expect($verified['status'])->toBe(200)
         ->and($verified['body']['data']['access_token'])->toBeString()
         ->and($verified['body']['data']['user']['email'])->toBe('otp@example.com')
-        ->and($verified['cookies']['larapi_rt'] ?? null)->toBeInstanceOf(Cookie::class);
+        ->and($verified['cookies']['larapix_rt'] ?? null)->toBeInstanceOf(Cookie::class);
 
     expect(sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
         'email' => 'otp@example.com',
@@ -693,7 +693,7 @@ it('runs DatabaseSeeder idempotently seeding only RBAC roles without hardcoded c
 
 it('fails fast during boot when Auth is enabled without a UserCredentialsProviderInterface binding', function (): void {
     $root = dirname(__DIR__, 2);
-    /** @var list<class-string<\Larapi\Core\Contracts\ServiceProviderInterface>> $providers */
+    /** @var list<class-string<\Larapix\Core\Contracts\ServiceProviderInterface>> $providers */
     $providers = require $root . '/bootstrap/providers.php';
 
     $app = (new Application($root))
@@ -702,7 +702,7 @@ it('fails fast during boot when Auth is enabled without a UserCredentialsProvide
         ->withModules([$root . '/app/Modules/Auth/module.php']);
 
     expect(static fn() => $app->boot(RuntimeMode::Http))
-        ->toThrow(\Larapi\Core\Application\LifecycleException::class, 'UserCredentialsProviderInterface');
+        ->toThrow(\Larapix\Core\Application\LifecycleException::class, 'UserCredentialsProviderInterface');
 });
 
 it('fails closed when JWT_SECRET is missing or shorter than 32 characters', function (): void {

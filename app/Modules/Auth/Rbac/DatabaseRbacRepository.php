@@ -6,8 +6,8 @@ namespace App\Modules\Auth\Rbac;
 
 use App\Modules\Auth\RbacRepositoryInterface;
 use Illuminate\Database\Connection;
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Database\SchemaResolver;
 
 /**
  * Driver-aware RBAC persistence (`credentials.{roles,permissions,role_permissions,user_roles}` on pgsql/sqlsrv).

@@ -7,7 +7,7 @@ namespace App\Modules\Auth;
 use App\Modules\Auth\Otp\OtpService;
 use App\Modules\Auth\Otp\TurnstileVerifierInterface;
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 
 final class LoginService
 {

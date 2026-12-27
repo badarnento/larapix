@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Contracts\CacheInterface;
-use Larapi\Core\Contracts\RateLimiterStoreInterface;
+use Larapix\Core\Contracts\CacheInterface;
+use Larapix\Core\Contracts\RateLimiterStoreInterface;
 
 /**
  * Cache-backed rate limiter store sharing fixed-window counters across local

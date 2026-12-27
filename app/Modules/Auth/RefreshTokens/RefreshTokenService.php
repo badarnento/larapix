@@ -10,7 +10,7 @@ use App\Modules\Auth\IssuedToken;
 use App\Modules\Auth\RbacRepositoryInterface;
 use App\Modules\Auth\TokenIssuerInterface;
 use App\Modules\Auth\UserCredentialsProviderInterface;
-use Larapi\Core\Application\Uuid;
+use Larapix\Core\Application\Uuid;
 use Psr\Log\LoggerInterface;
 
 /**

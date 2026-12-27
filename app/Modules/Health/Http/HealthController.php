@@ -7,10 +7,10 @@ namespace App\Modules\Health\Http;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\RequestContext;
 use Symfony\Component\HttpFoundation\Response;
 
 final class HealthController
@@ -20,6 +20,20 @@ final class HealthController
         private readonly RequestContext $context,
         private readonly ?DatabaseManager $database = null,
     ) {}
+
+    public function root(): JsonResponse
+    {
+        $service = $this->app->config()->string('app.name', 'Larapix');
+
+        return ApiResponse::success(
+            data: [
+                'service' => $service,
+                'status' => 'ok',
+            ],
+            message: $service . ' API',
+            requestId: $this->context->requestId(),
+        );
+    }
 
     public function __invoke(): JsonResponse
     {
@@ -74,7 +88,7 @@ final class HealthController
     {
         return [
             'status' => 'ok',
-            'service' => $this->app->config()->string('app.name', 'Larapi'),
+            'service' => $this->app->config()->string('app.name', 'Larapix'),
             'environment' => $this->app->environment(),
             'runtime' => $this->app->runtimeMode()->value,
             'timestamp' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),

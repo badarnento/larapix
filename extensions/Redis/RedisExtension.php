@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Redis;
+namespace Larapix\Extensions\Redis;
 
-use Larapi\Core\Extension\AbstractExtension;
-use Larapi\Core\Extension\ExtensionContext;
+use Larapix\Core\Extension\AbstractExtension;
+use Larapix\Core\Extension\ExtensionContext;
 
 final class RedisExtension extends AbstractExtension
 {

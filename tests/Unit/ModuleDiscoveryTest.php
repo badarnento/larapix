@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Module\ModuleDiscovery;
-use Larapi\Core\Module\ModuleException;
-use Larapi\Core\Module\ModuleManifest;
+use Larapix\Core\Module\ModuleDiscovery;
+use Larapix\Core\Module\ModuleException;
+use Larapix\Core\Module\ModuleManifest;
 
 function removeTempTree(string $dir): void
 {
@@ -36,7 +36,7 @@ function removeTempTree(string $dir): void
 }
 
 it('discovers explicit, scanned, and Composer external modules without duplicates and supports compiled caching', function (): void {
-    $temp = sys_get_temp_dir() . '/larapi-mod-disc-' . bin2hex(random_bytes(4));
+    $temp = sys_get_temp_dir() . '/larapix-mod-disc-' . bin2hex(random_bytes(4));
     mkdir($temp . '/modules/Alpha', 0777, true);
     mkdir($temp . '/modules/Beta', 0777, true);
     mkdir($temp . '/vendor/composer', 0777, true);
@@ -53,7 +53,7 @@ it('discovers explicit, scanned, and Composer external modules without duplicate
                     'name' => 'acme/ext-mod',
                     'install-path' => '../acme/ext-mod',
                     'extra' => [
-                        'larapi' => [
+                        'larapix' => [
                             'modules' => ['module.php'],
                         ],
                     ],

@@ -17,9 +17,9 @@ use App\Modules\Auth\RefreshTokens\InvalidRefreshTokenException;
 use App\Modules\Auth\RefreshTokens\RefreshCookieFactory;
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\ResponseEmitter;
-use Larapi\Core\Runtime\FrankenPhpWorkerRuntime;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\ResponseEmitter;
+use Larapix\Core\Runtime\FrankenPhpWorkerRuntime;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 

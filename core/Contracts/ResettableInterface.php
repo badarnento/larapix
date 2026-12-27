@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Contracts;
+namespace Larapix\Core\Contracts;
 
 /**
  * Implemented by any singleton service that holds per-request state and must

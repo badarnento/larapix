@@ -7,9 +7,9 @@ namespace App\Modules\Auth\Http;
 use App\Modules\Auth\AuthIdentity;
 use App\Modules\Auth\Rbac\RbacService;
 use Closure;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 use Symfony\Component\HttpFoundation\Response;
 
 /**

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
+use Larapix\Core\Application\Env;
 
 return [
     'cors' => [

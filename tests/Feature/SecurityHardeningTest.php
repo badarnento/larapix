@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Encryption\DecryptException;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Contracts\CacheInterface;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\Router;
-use Larapi\Core\Services\AesEncrypterAdapter;
-use Larapi\Core\Services\CacheManager;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Contracts\CacheInterface;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\Router;
+use Larapix\Core\Services\AesEncrypterAdapter;
+use Larapix\Core\Services\CacheManager;
 
 it('verifies every registered HTTP route enforces auth or explicit public allowlist + throttling', function (): void {
     /** @var Application $app */
@@ -25,6 +25,7 @@ it('verifies every registered HTTP route enforces auth or explicit public allowl
     expect($routes)->not->toBeEmpty();
 
     $publicReadRoutes = [
+        'GET /',
         'GET /api/v1/health',
         'GET /api/v1/health/ready',
     ];
@@ -194,7 +195,7 @@ it('caches values cleanly via CacheManager across array and file stores', functi
         ->and($cache->has('bench.key'))->toBeFalse();
 
     // File store in isolated temp directory
-    $tempCache = sys_get_temp_dir() . '/larapi-cache-test-' . bin2hex(random_bytes(4));
+    $tempCache = sys_get_temp_dir() . '/larapix-cache-test-' . bin2hex(random_bytes(4));
     $app->config()->set('cache.stores.temp_file', ['driver' => 'file', 'path' => $tempCache]);
 
     try {
@@ -205,17 +206,17 @@ it('caches values cleanly via CacheManager across array and file stores', functi
         expect($fileStore->get('k1'))->toBe('v1');
 
         // Multi-worker rate limiter: two independent CacheManagers sharing the same file store
-        $sharedConfig = new \Larapi\Core\Application\ConfigRepository([
+        $sharedConfig = new \Larapix\Core\Application\ConfigRepository([
             'cache' => [
                 'default' => 'temp_file',
-                'prefix' => 'larapi_test',
+                'prefix' => 'larapix_test',
                 'stores' => [
                     'temp_file' => ['driver' => 'file', 'path' => $tempCache],
                 ],
             ],
         ]);
-        $workerA = new \Larapi\Core\Services\CacheRateLimiterStore(new CacheManager($sharedConfig, $app->basePath()));
-        $workerB = new \Larapi\Core\Services\CacheRateLimiterStore(new CacheManager($sharedConfig, $app->basePath()));
+        $workerA = new \Larapix\Core\Services\CacheRateLimiterStore(new CacheManager($sharedConfig, $app->basePath()));
+        $workerB = new \Larapix\Core\Services\CacheRateLimiterStore(new CacheManager($sharedConfig, $app->basePath()));
 
         expect($workerA->hit('shared-client', 60)['attempts'])->toBe(1)
             ->and($workerB->hit('shared-client', 60)['attempts'])->toBe(2)

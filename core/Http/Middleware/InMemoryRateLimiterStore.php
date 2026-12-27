@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http\Middleware;
+namespace Larapix\Core\Http\Middleware;
 
-use Larapi\Core\Contracts\RateLimiterStoreInterface;
+use Larapix\Core\Contracts\RateLimiterStoreInterface;
 
 final class InMemoryRateLimiterStore implements RateLimiterStoreInterface
 {

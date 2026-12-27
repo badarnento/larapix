@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
 use Closure;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Filesystem\Filesystem;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\CacheInterface;
-use Larapi\Core\Contracts\ConfigInterface;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\CacheInterface;
+use Larapix\Core\Contracts\ConfigInterface;
 
 /**
  * Lazy cache adapter powered by illuminate/cache (file and array stores out of the box).

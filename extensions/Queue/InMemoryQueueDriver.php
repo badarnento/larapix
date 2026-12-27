@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Queue;
+namespace Larapix\Extensions\Queue;
 
 final class InMemoryQueueDriver implements QueueDispatcherInterface
 {

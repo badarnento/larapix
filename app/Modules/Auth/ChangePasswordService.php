@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth;
 
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 
 /**
  * Verifies the user's current password, updates the hash, and immediately

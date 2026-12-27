@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 use Closure;
 use Illuminate\Contracts\Events\Dispatcher as IlluminateEventDispatcherContract;
@@ -13,7 +13,7 @@ use Illuminate\Routing\ControllerDispatcher;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router as IlluminateRouter;
-use Larapi\Core\Application\ContainerAdapter;
+use Larapix\Core\Application\ContainerAdapter;
 use LogicException;
 use ReflectionProperty;
 use Symfony\Component\HttpFoundation\Response;

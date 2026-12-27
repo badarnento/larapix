@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 use Symfony\Component\HttpFoundation\Response;
 

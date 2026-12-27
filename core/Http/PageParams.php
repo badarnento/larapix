@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 /**
  * Validated, clamped pagination parameters parsed from HTTP query strings.

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Contracts;
+namespace Larapix\Core\Contracts;
 
-use Larapi\Core\Http\Request;
+use Larapix\Core\Http\Request;
 
 /**
  * Worker-safe authentication guard contract.

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
 use Illuminate\Hashing\BcryptHasher;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 
 final class BcryptPasswordHasher implements PasswordHasherInterface
 {

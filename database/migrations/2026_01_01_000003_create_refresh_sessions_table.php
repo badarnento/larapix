@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
-use Larapi\Core\Database\Migration;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\Migration;
+use Larapix\Core\Database\SchemaResolver;
 
 return new class extends Migration {
     public function up(): void

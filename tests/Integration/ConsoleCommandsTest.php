@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Console\ConsoleKernel;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Console\ConsoleKernel;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -71,7 +71,7 @@ it('lists routes, modules, and extensions cleanly without requiring a database c
 });
 
 it('compiles and clears configuration and module caches via optimize and cache:clear', function (): void {
-    $temp = sys_get_temp_dir() . '/larapi-cli-opt-' . bin2hex(random_bytes(4));
+    $temp = sys_get_temp_dir() . '/larapix-cli-opt-' . bin2hex(random_bytes(4));
     mkdir($temp . '/config', 0777, true);
     mkdir($temp . '/storage/cache', 0777, true);
     file_put_contents($temp . '/config/app.php', "<?php return ['name' => 'OptTest', 'env' => 'testing', 'debug' => false, 'timezone' => 'UTC'];");
@@ -101,8 +101,8 @@ it('compiles and clears configuration and module caches via optimize and cache:c
     }
 });
 
-it('re-compiles fresh config, modules, and routes when optimize runs repeatedly without cache:clear and honors LARAPI_CACHE_PATH', function (): void {
-    $temp = sys_get_temp_dir() . '/larapi-cli-reopt-' . bin2hex(random_bytes(4));
+it('re-compiles fresh config, modules, and routes when optimize runs repeatedly without cache:clear and honors LARAPIX_CACHE_PATH', function (): void {
+    $temp = sys_get_temp_dir() . '/larapix-cli-reopt-' . bin2hex(random_bytes(4));
     $customCache = $temp . '/release-cache';
     mkdir($temp . '/config', 0777, true);
     mkdir($temp . '/app/Modules/Alpha/Http', 0777, true);
@@ -113,7 +113,7 @@ it('re-compiles fresh config, modules, and routes when optimize runs repeatedly 
 <?php
 declare(strict_types=1);
 namespace TempReopt\Alpha;
-use Larapi\Core\Http\ApiResponse;
+use Larapix\Core\Http\ApiResponse;
 use Symfony\Component\HttpFoundation\Response;
 final class AlphaController {
     public function __invoke(): Response { return ApiResponse::success(['mod' => 'alpha']); }
@@ -123,7 +123,7 @@ PHP);
     file_put_contents($temp . '/app/Modules/Alpha/routes.php', <<<'PHP'
 <?php
 declare(strict_types=1);
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 use TempReopt\Alpha\AlphaController;
 return static function (Router $router): void {
     $router->get('/api/v1/alpha', AlphaController::class);
@@ -131,13 +131,13 @@ return static function (Router $router): void {
 PHP);
     file_put_contents($temp . '/app/Modules/Alpha/module.php', "<?php return ['name' => 'alpha', 'routes' => __DIR__ . '/routes.php'];");
 
-    $previousCachePath = getenv('LARAPI_CACHE_PATH');
-    putenv('LARAPI_CACHE_PATH=' . $customCache);
-    $_ENV['LARAPI_CACHE_PATH'] = $customCache;
-    $_SERVER['LARAPI_CACHE_PATH'] = $customCache;
+    $previousCachePath = getenv('LARAPIX_CACHE_PATH');
+    putenv('LARAPIX_CACHE_PATH=' . $customCache);
+    $_ENV['LARAPIX_CACHE_PATH'] = $customCache;
+    $_SERVER['LARAPIX_CACHE_PATH'] = $customCache;
 
     try {
-        // Release A: initial optimize writes into LARAPI_CACHE_PATH
+        // Release A: initial optimize writes into LARAPIX_CACHE_PATH
         $appA = (new Application($temp))->withoutEnvLoading();
         $appA->boot(RuntimeMode::Console);
         expect((new CommandTester(createConsoleKernel($appA)->symfony()->find('optimize')))->execute([]))->toBe(Command::SUCCESS)
@@ -153,7 +153,7 @@ PHP);
 <?php
 declare(strict_types=1);
 namespace TempReopt\Invoice;
-use Larapi\Core\Http\ApiResponse;
+use Larapix\Core\Http\ApiResponse;
 use Symfony\Component\HttpFoundation\Response;
 final class InvoiceController {
     public function __invoke(): Response { return ApiResponse::success(['mod' => 'invoice']); }
@@ -163,7 +163,7 @@ PHP);
         file_put_contents($temp . '/app/Modules/Invoice/routes.php', <<<'PHP'
 <?php
 declare(strict_types=1);
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 use TempReopt\Invoice\InvoiceController;
 return static function (Router $router): void {
     $router->get('/api/v1/invoice', InvoiceController::class);
@@ -179,15 +179,15 @@ PHP);
         // Fresh HTTP app reads updated caches and serves ReleaseB + new Invoice endpoint
         $httpApp = (new Application($temp))->withoutEnvLoading();
         $httpApp->boot(RuntimeMode::Http);
-        $kernel = $httpApp->container()->make(\Larapi\Core\Http\HttpKernel::class);
-        $res = $kernel->handle(\Larapi\Core\Http\Request::create('/api/v1/invoice', 'GET'));
+        $kernel = $httpApp->container()->make(\Larapix\Core\Http\HttpKernel::class);
+        $res = $kernel->handle(\Larapix\Core\Http\Request::create('/api/v1/invoice', 'GET'));
         $body = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
         expect($httpApp->config()->string('app.name'))->toBe('ReleaseB')
             ->and($res->getStatusCode())->toBe(200)
             ->and($body['data']['mod'])->toBe('invoice');
 
-        // cache:clear removes artifacts inside LARAPI_CACHE_PATH
+        // cache:clear removes artifacts inside LARAPIX_CACHE_PATH
         $clearApp = (new Application($temp))->withoutEnvLoading();
         $clearApp->boot(RuntimeMode::Console);
         expect((new CommandTester(createConsoleKernel($clearApp)->symfony()->find('cache:clear')))->execute([]))->toBe(Command::SUCCESS)
@@ -196,12 +196,12 @@ PHP);
             ->and(is_file($customCache . '/routes.php'))->toBeFalse();
     } finally {
         if ($previousCachePath === false) {
-            putenv('LARAPI_CACHE_PATH');
-            unset($_ENV['LARAPI_CACHE_PATH'], $_SERVER['LARAPI_CACHE_PATH']);
+            putenv('LARAPIX_CACHE_PATH');
+            unset($_ENV['LARAPIX_CACHE_PATH'], $_SERVER['LARAPIX_CACHE_PATH']);
         } else {
-            putenv('LARAPI_CACHE_PATH=' . $previousCachePath);
-            $_ENV['LARAPI_CACHE_PATH'] = $previousCachePath;
-            $_SERVER['LARAPI_CACHE_PATH'] = $previousCachePath;
+            putenv('LARAPIX_CACHE_PATH=' . $previousCachePath);
+            $_ENV['LARAPIX_CACHE_PATH'] = $previousCachePath;
+            $_SERVER['LARAPIX_CACHE_PATH'] = $previousCachePath;
         }
 
         removeDirRecursive($temp);
@@ -209,7 +209,7 @@ PHP);
 });
 
 it('generates minimal 3-file modules by default and honors flat vs --layered module layouts across all generators', function (): void {
-    $temp = sys_get_temp_dir() . '/larapi-cli-gen-' . bin2hex(random_bytes(4));
+    $temp = sys_get_temp_dir() . '/larapix-cli-gen-' . bin2hex(random_bytes(4));
     mkdir($temp . '/config', 0777, true);
     mkdir($temp . '/bootstrap', 0777, true);
     file_put_contents($temp . '/config/app.php', "<?php return ['name' => 'GenTest', 'env' => 'testing', 'debug' => false, 'timezone' => 'UTC'];");
@@ -329,8 +329,8 @@ it('generates minimal 3-file modules by default and honors flat vs --layered mod
             ->withoutEnvLoading()
             ->withModules($registeredModules);
         $httpApp->boot(RuntimeMode::Http);
-        $response = $httpApp->container()->make(\Larapi\Core\Http\HttpKernel::class)->handle(
-            \Larapi\Core\Http\Request::create('/api/v1/order', 'GET'),
+        $response = $httpApp->container()->make(\Larapix\Core\Http\HttpKernel::class)->handle(
+            \Larapix\Core\Http\Request::create('/api/v1/order', 'GET'),
         );
         $payload = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
@@ -351,8 +351,8 @@ it('generates minimal 3-file modules by default and honors flat vs --layered mod
             ->withoutEnvLoading()
             ->withModules($registeredModules);
         $cachedHttpApp->boot(RuntimeMode::Http);
-        $cachedResponse = $cachedHttpApp->container()->make(\Larapi\Core\Http\HttpKernel::class)->handle(
-            \Larapi\Core\Http\Request::create('/api/v1/order', 'GET'),
+        $cachedResponse = $cachedHttpApp->container()->make(\Larapix\Core\Http\HttpKernel::class)->handle(
+            \Larapix\Core\Http\Request::create('/api/v1/order', 'GET'),
         );
         expect($cachedResponse->getStatusCode())->toBe(200);
 
@@ -361,8 +361,8 @@ it('generates minimal 3-file modules by default and honors flat vs --layered mod
         file_put_contents($temp . '/routes/api.php', <<<'PHP'
 <?php
 declare(strict_types=1);
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Router;
 return static function (Router $router): void {
     $router->get('/api/v1/closure-ping', static fn() => ApiResponse::success(['pong' => true]));
 };
@@ -382,8 +382,8 @@ PHP);
             ->withoutEnvLoading()
             ->withModules($registeredModules);
         $closureHttpApp->boot(RuntimeMode::Http);
-        $closureRes = $closureHttpApp->container()->make(\Larapi\Core\Http\HttpKernel::class)->handle(
-            \Larapi\Core\Http\Request::create('/api/v1/closure-ping', 'GET'),
+        $closureRes = $closureHttpApp->container()->make(\Larapix\Core\Http\HttpKernel::class)->handle(
+            \Larapix\Core\Http\Request::create('/api/v1/closure-ping', 'GET'),
         );
         expect($closureRes->getStatusCode())->toBe(200);
     } finally {
@@ -392,7 +392,7 @@ PHP);
 });
 
 it('generates APP_KEY and JWT_SECRET into .env safely without overwriting existing values unless --force is passed', function (): void {
-    $temp = sys_get_temp_dir() . '/larapi-cli-keys-' . bin2hex(random_bytes(4));
+    $temp = sys_get_temp_dir() . '/larapix-cli-keys-' . bin2hex(random_bytes(4));
     mkdir($temp . '/config', 0777, true);
     mkdir($temp . '/bootstrap', 0777, true);
     file_put_contents($temp . '/config/app.php', "<?php return ['name' => 'KeyTest', 'env' => 'testing', 'debug' => false, 'timezone' => 'UTC'];");
@@ -470,23 +470,23 @@ it('provisions an explicit admin via auth:create-admin and refuses to elevate an
 
     // 1. Fresh admin succeeds
     expect($tester->execute([
-        '--email' => 'ops@larapi.test',
+        '--email' => 'ops@larapix.test',
         '--name' => 'Ops Admin',
         '--password' => 'SuperStrongPass123!',
     ]))->toBe(Command::SUCCESS);
 
-    $admin = $userRepo->findByEmail('ops@larapi.test');
+    $admin = $userRepo->findByEmail('ops@larapix.test');
     expect($admin)->not->toBeNull()
         ->and($rbacRepo->getRolesForUser($admin->id))->toBe(['admin']);
 
     // 2. Existing standard user MUST NOT be elevated or overwritten on conflict
     $existing = $app->container()->make(\App\Modules\User\UserService::class)
-        ->create('Regular User', 'regular@larapi.test', 'UserPass123!');
+        ->create('Regular User', 'regular@larapix.test', 'UserPass123!');
     expect($rbacRepo->getRolesForUser($existing->id))->toBe(['user']);
 
     $conflictTester = new CommandTester($console->find('auth:create-admin'));
     expect($conflictTester->execute([
-        '--email' => 'regular@larapi.test',
+        '--email' => 'regular@larapix.test',
         '--password' => 'AttackerPass123!',
     ]))->toBe(Command::FAILURE)
         ->and($conflictTester->getDisplay())->toContain('Refusing to modify password or elevate roles')

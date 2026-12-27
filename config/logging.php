@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
+use Larapix\Core\Application\Env;
 
 return [
     'default' => Env::string('LOG_CHANNEL', 'stack'),
@@ -15,7 +15,7 @@ return [
 
         'daily' => [
             'driver' => 'daily',
-            'path' => 'larapi.log',
+            'path' => 'larapix.log',
             'level' => Env::string('LOG_LEVEL', 'debug'),
             'days' => Env::int('LOG_DAILY_DAYS', 14),
         ],

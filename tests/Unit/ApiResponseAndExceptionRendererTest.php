@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Extension\ExtensionNotEnabledException;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\ExceptionRenderer;
-use Larapi\Core\Http\HttpException;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Extension\ExtensionNotEnabledException;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\ExceptionRenderer;
+use Larapix\Core\Http\HttpException;
+use Larapix\Core\Http\RequestContext;
 use Psr\Log\NullLogger;
 
 it('builds standardized JSON envelopes, RFC-compliant empty 204, and raw responses', function (): void {
@@ -19,8 +19,14 @@ it('builds standardized JSON envelopes, RFC-compliant empty 204, and raw respons
             'success' => true,
             'message' => 'User retrieved',
             'data' => ['id' => 1],
-            'meta' => ['request_id' => 'req-123'],
         ]);
+
+    $err = ApiResponse::unauthorized('Invalid credentials', 'req-123');
+    $errBody = json_decode((string) $err->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect($err->getStatusCode())->toBe(401)
+        ->and($err->headers->get('X-Request-Id'))->toBe('req-123')
+        ->and($errBody['meta']['request_id'])->toBe('req-123');
 
     $noContent = ApiResponse::noContent('req-123');
 
@@ -33,7 +39,7 @@ it('builds standardized JSON envelopes, RFC-compliant empty 204, and raw respons
     expect($raw->getContent())->toBe('plain-webhook-ack')
         ->and($raw->headers->get('Content-Type'))->toBe('text/plain');
 
-    $page = \Larapi\Core\Http\PageParams::fromRequest(\Larapi\Core\Http\Request::create('/items?page=2&per_page=10', 'GET'));
+    $page = \Larapix\Core\Http\PageParams::fromRequest(\Larapix\Core\Http\Request::create('/items?page=2&per_page=10', 'GET'));
     $paginated = ApiResponse::paginated([['id' => 11]], total: 25, page: $page, message: 'Items', requestId: 'req-123');
     $paginatedBody = json_decode((string) $paginated->getContent(), true, 512, JSON_THROW_ON_ERROR);
 

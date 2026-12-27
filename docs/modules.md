@@ -1,12 +1,12 @@
 # Application Modules & Database Architecture
 
-Larapi modules follow a clean, flat Laravel-inspired structure: start with **3 files**, and add `FormRequest`, persistence, or services only when a feature needs them.
+Larapix modules follow a clean, flat Laravel-inspired structure: start with **3 files**, and add `FormRequest`, persistence, or services only when a feature needs them.
 
 ---
 
 ## 1. Built-In Starter Modules
 
-Larapi ships with **3 core API starter modules** registered in [bootstrap/modules.php](../bootstrap/modules.php):
+Larapix ships with **3 core API starter modules** registered in [bootstrap/modules.php](../bootstrap/modules.php):
 
 | Module | Directory | Responsibility |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ return [
 
 ## 3. Driver-Aware Per-Schema Database Architecture
 
-Larapi defaults to **PostgreSQL (`pgsql`)** with logical schema isolation managed by `Larapi\Core\Database\SchemaResolver`:
+Larapix defaults to **PostgreSQL (`pgsql`)** with logical schema isolation managed by `Larapix\Core\Database\SchemaResolver`:
 
 | Logical Schema | Default Physical Schema | Purpose |
 | --- | --- | --- |
@@ -119,8 +119,8 @@ declare(strict_types=1);
 namespace App\Modules\Product;
 
 use Illuminate\Database\Eloquent\Model;
-use Larapi\Core\Database\SchemaResolver;
-use Larapi\Core\Database\UsesSchema;
+use Larapix\Core\Database\SchemaResolver;
+use Larapix\Core\Database\UsesSchema;
 
 final class ProductModel extends Model
 {
@@ -151,8 +151,8 @@ php artisan make:migration create_products_table
 declare(strict_types=1);
 
 use Illuminate\Database\Schema\Blueprint;
-use Larapi\Core\Database\Migration;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\Migration;
+use Larapix\Core\Database\SchemaResolver;
 
 return new class extends Migration {
     public function up(): void
@@ -187,7 +187,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Product\Http;
 
-use Larapi\Core\Http\FormRequest;
+use Larapix\Core\Http\FormRequest;
 
 final class StoreProductRequest extends FormRequest
 {
@@ -212,8 +212,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Product;
 
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Database\SchemaResolver;
 
 final class ProductRepository
 {
@@ -263,10 +263,10 @@ namespace App\Modules\Product\Http;
 
 use App\Modules\Product\ProductRepository;
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\PageParams;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\PageParams;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 
 final class ProductController
 {
@@ -299,7 +299,7 @@ Register routes in `app/Modules/Product/routes.php`:
 declare(strict_types=1);
 
 use App\Modules\Product\Http\ProductController;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 return static function (Router $router): void {
     $router->prefix('api/v1/products')

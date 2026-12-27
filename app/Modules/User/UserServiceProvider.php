@@ -6,11 +6,11 @@ namespace App\Modules\User;
 
 use App\Modules\Auth\RbacRepositoryInterface;
 use App\Modules\Auth\UserCredentialsProviderInterface;
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\PasswordHasherInterface;
-use Larapi\Core\Database\DatabaseManager;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Database\DatabaseManager;
 
 final class UserServiceProvider extends ServiceProvider
 {

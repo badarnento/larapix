@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\RefreshTokens;
 
-use Larapi\Core\Database\DatabaseManager;
-use Larapi\Core\Database\SchemaResolver;
+use Larapix\Core\Database\DatabaseManager;
+use Larapix\Core\Database\SchemaResolver;
 use stdClass;
 
 /**

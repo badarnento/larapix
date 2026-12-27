@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\CacheInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\RateLimiterStoreInterface;
-use Larapi\Core\Http\Middleware\InMemoryRateLimiterStore;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\CacheInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\RateLimiterStoreInterface;
+use Larapix\Core\Http\Middleware\InMemoryRateLimiterStore;
 
 final class CacheServiceProvider extends ServiceProvider
 {

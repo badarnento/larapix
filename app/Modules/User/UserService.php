@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\User;
 
 use App\Modules\Auth\RbacRepositoryInterface;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 
 final class UserService
 {

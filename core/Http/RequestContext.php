@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
-use Larapi\Core\Application\Uuid;
-use Larapi\Core\Contracts\AuthenticatableInterface;
-use Larapi\Core\Contracts\ResettableInterface;
+use Larapix\Core\Application\Uuid;
+use Larapix\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Contracts\ResettableInterface;
 
 /**
  * Holds request-scoped state (request correlation ID, start timestamp,

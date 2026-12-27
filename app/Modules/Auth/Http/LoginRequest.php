@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Http;
 
-use Larapi\Core\Http\FormRequest;
+use Larapix\Core\Http\FormRequest;
 
 final class LoginRequest extends FormRequest
 {

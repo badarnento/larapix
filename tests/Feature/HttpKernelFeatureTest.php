@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Application\Uuid;
-use Larapi\Core\Contracts\AuthenticatableInterface;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Application\Uuid;
+use Larapix\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
+use Larapix\Core\Http\Router;
 
 function createHttpApp(): Application
 {
@@ -20,6 +20,27 @@ function createHttpApp(): Application
 
     return $app;
 }
+
+it('serves minimal safe service metadata on GET / without leaking environment or runtime internals', function (): void {
+    $app = createHttpApp();
+    $kernel = $app->container()->make(HttpKernel::class);
+
+    $req = Request::create('/', 'GET');
+    $res = $kernel->handle($req);
+    $kernel->terminate($req, $res);
+
+    $body = json_decode((string) $res->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect($res->getStatusCode())->toBe(200)
+        ->and($body['success'])->toBeTrue()
+        ->and($body['data'])->toBe([
+            'service' => 'Larapix',
+            'status' => 'ok',
+        ])
+        ->and(array_key_exists('environment', $body['data']))->toBeFalse()
+        ->and(array_key_exists('debug', $body['data']))->toBeFalse()
+        ->and(array_key_exists('php_version', $body['data']))->toBeFalse();
+});
 
 it('serves GET /api/v1/health and /api/v1/health/ready with security headers and request correlation', function (): void {
     $app = createHttpApp();
@@ -37,7 +58,7 @@ it('serves GET /api/v1/health and /api/v1/health/ready with security headers and
         ->and($body['success'])->toBeTrue()
         ->and($body['data']['status'])->toBe('ok')
         ->and($body['data']['runtime'])->toBe('http')
-        ->and($body['meta']['request_id'])->toBe($requestId)
+        ->and(array_key_exists('meta', $body))->toBeFalse()
         ->and($res->headers->get('X-Content-Type-Options'))->toBe('nosniff')
         ->and($res->headers->get('X-Frame-Options'))->toBe('DENY')
         ->and($res->headers->has('X-Powered-By'))->toBeFalse();
@@ -98,7 +119,7 @@ it('keeps all compiled global middleware stateless or resettable for worker safe
     foreach ($kernel->globalMiddleware() as $middlewareClass) {
         $reflection = new ReflectionClass($middlewareClass);
 
-        if ($reflection->implementsInterface(\Larapi\Core\Contracts\ResettableInterface::class)) {
+        if ($reflection->implementsInterface(\Larapix\Core\Contracts\ResettableInterface::class)) {
             continue;
         }
 

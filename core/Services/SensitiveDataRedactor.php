@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;

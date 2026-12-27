@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Otp;
 
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\PasswordHasherInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 

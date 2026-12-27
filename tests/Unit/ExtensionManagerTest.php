@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\ContainerAdapter;
-use Larapi\Core\Application\LifecycleException;
-use Larapi\Core\Application\LifecycleStage;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Extension\AbstractExtension;
-use Larapi\Core\Extension\ExtensionException;
-use Larapi\Core\Extension\ExtensionManager;
-use Larapi\Core\Extension\ExtensionNotEnabledException;
-use Larapi\Extensions\Filesystem\StorageInterface;
-use Larapi\Extensions\Queue\QueueDispatcherInterface;
-use Larapi\Extensions\Redis\RedisClientInterface;
-use Larapi\Extensions\Scheduler\SchedulerInterface;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\ContainerAdapter;
+use Larapix\Core\Application\LifecycleException;
+use Larapix\Core\Application\LifecycleStage;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Extension\AbstractExtension;
+use Larapix\Core\Extension\ExtensionException;
+use Larapix\Core\Extension\ExtensionManager;
+use Larapix\Core\Extension\ExtensionNotEnabledException;
+use Larapix\Extensions\Filesystem\StorageInterface;
+use Larapix\Extensions\Queue\QueueDispatcherInterface;
+use Larapix\Extensions\Redis\RedisClientInterface;
+use Larapix\Extensions\Scheduler\SchedulerInterface;
 
 it('keeps all 4 backend extensions disabled by default and throws ExtensionNotEnabledException on resolve', function (): void {
     /** @var Application $app */

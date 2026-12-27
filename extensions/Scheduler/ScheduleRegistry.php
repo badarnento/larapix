@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Scheduler;
+namespace Larapix\Extensions\Scheduler;
 
 use Closure;
 use DateTimeImmutable;

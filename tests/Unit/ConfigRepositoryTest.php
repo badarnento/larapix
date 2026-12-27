@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\ConfigLoader;
-use Larapi\Core\Application\ConfigRepository;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\RuntimeConfigValidator;
+use Larapix\Core\Application\ConfigLoader;
+use Larapix\Core\Application\ConfigRepository;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\RuntimeConfigValidator;
 
 it('reads typed values via dot notation and rejects mismatched types', function (): void {
     $config = new ConfigRepository([
         'app' => [
-            'name' => 'Larapi',
+            'name' => 'Larapix',
             'debug' => true,
             'port' => 8000,
             'tags' => ['api', 'modular'],
@@ -18,7 +18,7 @@ it('reads typed values via dot notation and rejects mismatched types', function 
     ]);
 
     expect($config->has('app.name'))->toBeTrue()
-        ->and($config->string('app.name'))->toBe('Larapi')
+        ->and($config->string('app.name'))->toBe('Larapix')
         ->and($config->bool('app.debug'))->toBeTrue()
         ->and($config->int('app.port'))->toBe(8000)
         ->and($config->array('app.tags'))->toBe(['api', 'modular'])
@@ -32,7 +32,7 @@ it('reads typed values via dot notation and rejects mismatched types', function 
 });
 
 it('loads directory config files and prefers compiled cache when present', function (): void {
-    $tempDir = sys_get_temp_dir() . '/larapi-config-test-' . bin2hex(random_bytes(4));
+    $tempDir = sys_get_temp_dir() . '/larapix-config-test-' . bin2hex(random_bytes(4));
     mkdir($tempDir, 0777, true);
 
     try {
@@ -59,8 +59,8 @@ it('validates runtime configuration strictly', function (): void {
 
     $valid = new ConfigRepository([
         'runtime' => [
-            'http' => ['driver' => 'frankenphp', 'host' => '0.0.0.0', 'port' => 8080],
-            'frankenphp' => ['mode' => 'worker', 'worker_count' => 4, 'max_requests' => 1000],
+            'http' => ['driver' => 'frankenphp', 'host' => '0.0.0.0', 'port' => 8410],
+            'frankenphp' => ['worker_count' => 4, 'max_requests' => 1000],
         ],
     ]);
 
@@ -73,10 +73,10 @@ it('validates runtime configuration strictly', function (): void {
     expect(static fn() => $validator->validate($invalidDriver))
         ->toThrow(ConfigurationException::class, 'Invalid HTTP runtime driver');
 
-    $invalidMode = new ConfigRepository([
-        'runtime' => ['frankenphp' => ['mode' => 'cluster']],
+    $invalidWorkers = new ConfigRepository([
+        'runtime' => ['frankenphp' => ['worker_count' => 0]],
     ]);
 
-    expect(static fn() => $validator->validate($invalidMode))
-        ->toThrow(ConfigurationException::class, 'Invalid FrankenPHP mode');
+    expect(static fn() => $validator->validate($invalidWorkers))
+        ->toThrow(ConfigurationException::class, 'Invalid FrankenPHP worker count');
 });

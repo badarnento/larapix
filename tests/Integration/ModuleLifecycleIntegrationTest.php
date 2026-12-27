@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\LifecycleException;
-use Larapi\Core\Application\LifecycleStage;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\Router;
-use Larapi\Core\Module\ModuleManager;
-use Larapi\Core\Module\ModuleManifest;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\LifecycleException;
+use Larapix\Core\Application\LifecycleStage;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\Router;
+use Larapix\Core\Module\ModuleManager;
+use Larapix\Core\Module\ModuleManifest;
 use Tests\Fixtures\BaseTestProvider;
 use Tests\Fixtures\DisabledTestProvider;
 use Tests\Fixtures\FeatureTestProvider;
@@ -19,7 +19,7 @@ use Tests\Fixtures\LifecycleTracker;
 it('registers and boots modules in topological dependency order, loads module config/routes, and ignores disabled modules', function (): void {
     LifecycleTracker::$events = [];
 
-    $temp = sys_get_temp_dir() . '/larapi-mod-int-' . bin2hex(random_bytes(4));
+    $temp = sys_get_temp_dir() . '/larapix-mod-int-' . bin2hex(random_bytes(4));
     mkdir($temp, 0777, true);
 
     try {
@@ -27,8 +27,8 @@ it('registers and boots modules in topological dependency order, loads module co
         file_put_contents($temp . '/feature-routes.php', <<<'PHP'
 <?php
 declare(strict_types=1);
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Router;
 return static function (Router $router): void {
     $router->get('/api/v1/feature-ping', static fn() => ApiResponse::success(['pong' => true]));
 };
@@ -36,8 +36,8 @@ PHP);
         file_put_contents($temp . '/disabled-routes.php', <<<'PHP'
 <?php
 declare(strict_types=1);
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\Router;
 return static function (Router $router): void {
     $router->get('/api/v1/disabled-ping', static fn() => ApiResponse::success(['disabled' => true]));
 };

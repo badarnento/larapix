@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Larapi PHP Built-in Development Server Router
+| Larapix PHP Built-in Development Server Router
 |--------------------------------------------------------------------------
 |
 | Development-only router script for `php artisan serve`.

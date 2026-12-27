@@ -9,10 +9,10 @@ use App\Modules\User\UserEntity;
 use App\Modules\User\UserNotFoundException;
 use App\Modules\User\UserService;
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\PageParams;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\PageParams;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 use Symfony\Component\HttpFoundation\Response;
 
 final class UserController

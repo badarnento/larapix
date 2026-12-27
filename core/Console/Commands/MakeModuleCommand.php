@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
-use Larapi\Core\Application\Application;
+use Larapix\Core\Application\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -141,8 +141,8 @@ declare(strict_types=1);
 namespace App\Modules\\{$name}\Http;
 
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\RequestContext;
 
 final class {$name}Controller
 {
@@ -174,7 +174,7 @@ PHP;
 declare(strict_types=1);
 
 use App\Modules\\{$name}\Http\\{$name}Controller;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 return static function (Router \$router): void {
     \$router->prefix('api/v1/{$slug}')->name('api.v1.{$slug}.')->group(static function (Router \$router): void {
@@ -256,8 +256,8 @@ namespace App\Modules\\{$name}\Presentation\Http\Controllers;
 
 use App\Modules\\{$name}\Application\Queries\Get{$name}StatusQuery;
 use Illuminate\Http\JsonResponse;
-use Larapi\Core\Http\ApiResponse;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\ApiResponse;
+use Larapix\Core\Http\RequestContext;
 
 final class {$name}Controller
 {
@@ -289,8 +289,8 @@ declare(strict_types=1);
 namespace App\Modules\\{$name}\Providers;
 
 use App\Modules\\{$name}\Application\Queries\Get{$name}StatusQuery;
-use Larapi\Core\Application\ServiceProvider;
-use Larapi\Core\Contracts\ContainerInterface;
+use Larapix\Core\Application\ServiceProvider;
+use Larapix\Core\Contracts\ContainerInterface;
 
 final class {$name}ServiceProvider extends ServiceProvider
 {
@@ -314,7 +314,7 @@ PHP;
 declare(strict_types=1);
 
 use App\Modules\\{$name}\Presentation\Http\Controllers\\{$name}Controller;
-use Larapi\Core\Http\Router;
+use Larapix\Core\Http\Router;
 
 return static function (Router \$router): void {
     \$router->prefix('api/v1/{$slug}')->name('api.v1.{$slug}.')->group(static function (Router \$router): void {

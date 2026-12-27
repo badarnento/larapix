@@ -8,7 +8,7 @@ use App\Modules\Auth\UserCredentials;
 use App\Modules\Auth\UserCredentialsProviderInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Larapi\Core\Database\DatabaseManager;
+use Larapix\Core\Database\DatabaseManager;
 
 final class EloquentUserRepository implements UserCredentialsProviderInterface, UserRepositoryInterface
 {

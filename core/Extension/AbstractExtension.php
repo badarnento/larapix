@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Extension;
+namespace Larapix\Core\Extension;
 
-use Larapi\Core\Application\RuntimeMode;
+use Larapix\Core\Application\RuntimeMode;
 
 abstract class AbstractExtension implements ExtensionInterface
 {

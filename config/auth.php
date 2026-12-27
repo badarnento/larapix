@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Env;
+use Larapix\Core\Application\Env;
 
 $appEnv = Env::string('APP_ENV', 'production');
 $cookieSecureRaw = Env::nullableString('AUTH_REFRESH_COOKIE_SECURE');
@@ -19,7 +19,7 @@ return [
         'secret' => Env::nullableString('JWT_SECRET'),
         'algorithm' => Env::string('JWT_ALGORITHM', 'HS256'),
         'ttl' => Env::int('JWT_TTL', 900),
-        'issuer' => Env::string('JWT_ISSUER', Env::string('APP_URL', 'http://127.0.0.1:8000')),
+        'issuer' => Env::string('JWT_ISSUER', Env::string('APP_URL', 'http://127.0.0.1:8400')),
         'audience' => Env::nullableString('JWT_AUDIENCE'),
         'leeway' => Env::int('JWT_LEEWAY', 0),
         'stateful_access_token' => Env::bool('AUTH_STATEFUL_ACCESS_TOKEN', true),
@@ -31,7 +31,7 @@ return [
         'max_sessions' => max(1, Env::int('AUTH_MAX_SESSIONS', 2)),
         'reuse_grace_seconds' => max(0, Env::int('AUTH_REFRESH_REUSE_GRACE_SECONDS', 30)),
         'cookie' => [
-            'name' => Env::string('AUTH_REFRESH_COOKIE_NAME', 'larapi_rt'),
+            'name' => Env::string('AUTH_REFRESH_COOKIE_NAME', 'larapix_rt'),
             'path' => Env::string('AUTH_REFRESH_COOKIE_PATH', '/api/v1/auth'),
             'domain' => Env::nullableString('AUTH_REFRESH_COOKIE_DOMAIN'),
             'secure' => $cookieSecure,

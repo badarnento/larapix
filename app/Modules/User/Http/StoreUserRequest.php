@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\User\Http;
 
-use Larapi\Core\Http\FormRequest;
+use Larapix\Core\Http\FormRequest;
 
 final class StoreUserRequest extends FormRequest
 {

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Scheduler;
+namespace Larapix\Extensions\Scheduler;
 
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Extension\AbstractExtension;
-use Larapi\Core\Extension\ExtensionContext;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Extension\AbstractExtension;
+use Larapix\Core\Extension\ExtensionContext;
 
 /**
  * Console/Scheduler-only extension. Never initializes during HTTP requests.

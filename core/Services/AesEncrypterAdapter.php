@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
 use Illuminate\Encryption\Encrypter;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\EncrypterInterface;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\EncrypterInterface;
 
 /**
  * AES-256-CBC encrypter powered by illuminate/encryption.

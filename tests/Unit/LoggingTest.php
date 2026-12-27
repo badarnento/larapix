@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\ConfigRepository;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\AuthenticatableInterface;
-use Larapi\Core\Http\RequestContext;
-use Larapi\Core\Services\LoggerFactory;
-use Larapi\Core\Services\RequestContextProcessor;
-use Larapi\Core\Services\SensitiveDataRedactor;
+use Larapix\Core\Application\ConfigRepository;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Http\RequestContext;
+use Larapix\Core\Services\LoggerFactory;
+use Larapix\Core\Services\RequestContextProcessor;
+use Larapix\Core\Services\SensitiveDataRedactor;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 
@@ -28,7 +28,7 @@ it('attaches request_id and user_id dynamically and recursively redacts sensitiv
 
     $testHandler = new TestHandler();
     $logger = new Logger(
-        'larapi-test',
+        'larapix-test',
         [$testHandler],
         [
             new RequestContextProcessor($context),
@@ -71,7 +71,7 @@ it('attaches request_id and user_id dynamically and recursively redacts sensitiv
 
 it('detects circular stack definitions in LoggerFactory', function (): void {
     $config = new ConfigRepository([
-        'app' => ['name' => 'Larapi'],
+        'app' => ['name' => 'Larapix'],
         'logging' => [
             'default' => 'a',
             'channels' => [

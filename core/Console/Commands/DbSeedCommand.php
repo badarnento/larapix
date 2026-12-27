@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\SeederRunnerInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\SeederRunnerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;

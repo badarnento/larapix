@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Application;
+namespace Larapix\Core\Application;
 
 use Closure;
 use Illuminate\Container\Container as IlluminateContainer;
-use Larapi\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\ContainerInterface;
 
 final class ContainerAdapter implements ContainerInterface
 {
@@ -94,7 +94,7 @@ final class ContainerAdapter implements ContainerInterface
     }
 
     /**
-     * Internal escape hatch exclusively for Larapi Core/Infrastructure adapters
+     * Internal escape hatch exclusively for Larapix Core/Infrastructure adapters
      * that integrate directly with Illuminate components (e.g. Router, Events).
      */
     public function underlying(): IlluminateContainer

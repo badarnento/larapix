@@ -3,17 +3,17 @@
 declare(strict_types=1);
 
 arch('all core, extensions, and app files declare strict types')
-    ->expect(['Larapi\Core', 'Larapi\Extensions', 'App'])
+    ->expect(['Larapix\Core', 'Larapix\Extensions', 'App'])
     ->toUseStrictTypes();
 
 arch('core contracts namespace contains only interfaces')
-    ->expect('Larapi\Core\Contracts')
+    ->expect('Larapix\Core\Contracts')
     ->toBeInterfaces();
 
 arch('core does not depend on modules, extensions, or Laravel Foundation')
-    ->expect('Larapi\Core')
+    ->expect('Larapix\Core')
     ->not->toUse([
-        'Larapi\Extensions',
+        'Larapix\Extensions',
         'App',
         'Illuminate\Foundation',
         'Illuminate\Support\Facades',
@@ -42,7 +42,7 @@ arch('auth module never couples to User module persistence implementations')
     ]);
 
 arch('extensions never depend on application modules or Laravel Foundation')
-    ->expect('Larapi\Extensions')
+    ->expect('Larapix\Extensions')
     ->not->toUse([
         'App\Modules',
         'App\Shared',
@@ -53,16 +53,16 @@ arch('extensions never depend on application modules or Laravel Foundation')
 arch('application modules never depend on concrete extension drivers')
     ->expect('App\Modules')
     ->not->toUse([
-        'Larapi\Extensions\Filesystem\LocalStorageDriver',
-        'Larapi\Extensions\Queue\InMemoryQueueDriver',
-        'Larapi\Extensions\Queue\SyncQueueDriver',
-        'Larapi\Extensions\Redis\PhpRedisClient',
+        'Larapix\Extensions\Filesystem\LocalStorageDriver',
+        'Larapix\Extensions\Queue\InMemoryQueueDriver',
+        'Larapix\Extensions\Queue\SyncQueueDriver',
+        'Larapix\Extensions\Redis\PhpRedisClient',
     ]);
 
 arch('runtime drivers remain isolated from business modules and extensions')
-    ->expect('Larapi\Core\Runtime')
+    ->expect('Larapix\Core\Runtime')
     ->not->toUse([
         'App\Modules',
         'App\Shared',
-        'Larapi\Extensions',
+        'Larapix\Extensions',
     ]);

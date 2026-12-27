@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console\Commands;
+namespace Larapix\Core\Console\Commands;
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Runtime\RuntimeManager;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Runtime\RuntimeManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -22,7 +22,7 @@ final class ServeCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Start the Larapi PHP built-in development server (development only)')
+            ->setDescription('Start the Larapix PHP built-in development server (development only)')
             ->addOption('host', null, InputOption::VALUE_REQUIRED, 'Host address to bind')
             ->addOption('port', null, InputOption::VALUE_REQUIRED, 'Port number to bind');
     }
@@ -40,7 +40,7 @@ final class ServeCommand extends Command
 
         $port = is_string($portOpt) && is_numeric($portOpt)
             ? (int) $portOpt
-            : $this->app->config()->int('runtime.http.port', 8000);
+            : $this->app->config()->int('runtime.http.port', 8400);
 
         if ($port < 1 || $port > 65535) {
             $output->writeln(sprintf('<error>Invalid port %d. Expected 1-65535.</error>', $port));
@@ -50,7 +50,7 @@ final class ServeCommand extends Command
 
         $command = RuntimeManager::builtInServerCommand($this->app->basePath(), $host, $port);
 
-        $output->writeln(sprintf('<info>Larapi development server running at http://%s:%d</info>', $host, $port));
+        $output->writeln(sprintf('<info>Larapix development server running at http://%s:%d</info>', $host, $port));
         $output->writeln('<comment>Press Ctrl+C to stop. Do not use the built-in server in production.</comment>');
 
         $process = proc_open($command, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, $this->app->basePath());

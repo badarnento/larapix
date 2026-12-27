@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth;
 
-use Larapi\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Contracts\AuthenticatableInterface;
 
 final readonly class AuthIdentity implements AuthenticatableInterface
 {

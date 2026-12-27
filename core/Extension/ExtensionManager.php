@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Extension;
+namespace Larapix\Core\Extension;
 
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ContainerInterface;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ContainerInterface;
 
 /**
  * Manages discovery, fail-fast dependency & package validation, runtime scoping,

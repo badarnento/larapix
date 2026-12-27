@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Extension;
+namespace Larapix\Core\Extension;
 
 use RuntimeException;
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Modules\Auth\RbacRepositoryInterface;
-use Larapi\Core\Database\SeederInterface;
+use Larapix\Core\Database\SeederInterface;
 
 /**
  * Idempotently seeds starter RBAC roles (`admin`, `user`) and permissions.

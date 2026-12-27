@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Console;
+namespace Larapix\Core\Console;
 
 use Closure;
-use Larapi\Core\Application\Application;
-use Larapi\Core\Console\Commands\CacheClearCommand;
-use Larapi\Core\Console\Commands\DbSeedCommand;
-use Larapi\Core\Console\Commands\ExtensionListCommand;
-use Larapi\Core\Console\Commands\JwtSecretCommand;
-use Larapi\Core\Console\Commands\KeyGenerateCommand;
-use Larapi\Core\Console\Commands\MakeControllerCommand;
-use Larapi\Core\Console\Commands\MakeMigrationCommand;
-use Larapi\Core\Console\Commands\MakeModuleCommand;
-use Larapi\Core\Console\Commands\MakeRepositoryCommand;
-use Larapi\Core\Console\Commands\MakeRequestCommand;
-use Larapi\Core\Console\Commands\MakeServiceCommand;
-use Larapi\Core\Console\Commands\MigrateCommand;
-use Larapi\Core\Console\Commands\MigrateRollbackCommand;
-use Larapi\Core\Console\Commands\MigrateStatusCommand;
-use Larapi\Core\Console\Commands\ModuleListCommand;
-use Larapi\Core\Console\Commands\OptimizeCommand;
-use Larapi\Core\Console\Commands\RouteListCommand;
-use Larapi\Core\Console\Commands\ServeCommand;
-use Larapi\Core\Console\Commands\TestCommand;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Console\Commands\CacheClearCommand;
+use Larapix\Core\Console\Commands\DbSeedCommand;
+use Larapix\Core\Console\Commands\ExtensionListCommand;
+use Larapix\Core\Console\Commands\JwtSecretCommand;
+use Larapix\Core\Console\Commands\KeyGenerateCommand;
+use Larapix\Core\Console\Commands\MakeControllerCommand;
+use Larapix\Core\Console\Commands\MakeMigrationCommand;
+use Larapix\Core\Console\Commands\MakeModuleCommand;
+use Larapix\Core\Console\Commands\MakeRepositoryCommand;
+use Larapix\Core\Console\Commands\MakeRequestCommand;
+use Larapix\Core\Console\Commands\MakeServiceCommand;
+use Larapix\Core\Console\Commands\MigrateCommand;
+use Larapix\Core\Console\Commands\MigrateRollbackCommand;
+use Larapix\Core\Console\Commands\MigrateStatusCommand;
+use Larapix\Core\Console\Commands\ModuleListCommand;
+use Larapix\Core\Console\Commands\OptimizeCommand;
+use Larapix\Core\Console\Commands\RouteListCommand;
+use Larapix\Core\Console\Commands\ServeCommand;
+use Larapix\Core\Console\Commands\TestCommand;
 use Symfony\Component\Console\Application as SymfonyConsoleApplication;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -38,7 +38,7 @@ final class ConsoleKernel
         private readonly Application $app,
     ) {
         $this->console = new SymfonyConsoleApplication(
-            $this->app->config()->string('app.name', 'Larapi'),
+            $this->app->config()->string('app.name', 'Larapix'),
             '1.0.0',
         );
         $this->console->setAutoExit(false);

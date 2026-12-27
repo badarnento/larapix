@@ -7,7 +7,7 @@ namespace App\Modules\Auth;
 use App\Modules\User\EmailAlreadyTakenException;
 use App\Modules\User\UserRepositoryInterface;
 use App\Modules\User\UserService;
-use Larapi\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\ContainerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;

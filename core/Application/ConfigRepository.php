@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Application;
+namespace Larapix\Core\Application;
 
 use Illuminate\Config\Repository;
-use Larapi\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ConfigInterface;
 
 final class ConfigRepository implements ConfigInterface
 {

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Http\RequestContext;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 

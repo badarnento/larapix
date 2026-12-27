@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Database\Migration;
+use Larapix\Core\Database\Migration;
 
 return new class extends Migration {
     public function up(): void
@@ -13,6 +13,6 @@ return new class extends Migration {
     public function down(): void
     {
         // Shared schemas (system, credentials, master) are preserved on rollback so
-        // independent tables or objects outside Larapi's migrations are never dropped.
+        // independent tables or objects outside Larapix's migrations are never dropped.
     }
 };

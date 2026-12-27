@@ -1,23 +1,22 @@
-name: larapi
+name: larapix
 
 # Usage examples (mutually exclusive HTTP runtime profiles):
-#   FrankenPHP Classic: docker compose --profile frankenphp --profile postgres up --build
-#   FrankenPHP Worker:  docker compose --profile worker --profile postgres up --build
-#   PHP-FPM + Nginx:    docker compose --profile fpm --profile postgres up --build
+#   FrankenPHP (Worker): docker compose --profile frankenphp --profile postgres up --build
+#   PHP-FPM + Nginx:     docker compose --profile fpm --profile postgres up --build
 #   With optional Redis: add `--profile redis`
 
 x-app-env: &app-env
   APP_ENV: ${APP_ENV:-production}
   APP_DEBUG: ${APP_DEBUG:-false}
   APP_KEY: ${APP_KEY:-}
-  APP_URL: ${APP_URL:-http://127.0.0.1:8080}
+  APP_URL: ${APP_URL:-http://127.0.0.1:8410}
   LOG_CHANNEL: stderr
   LOG_LEVEL: ${LOG_LEVEL:-info}
   DB_CONNECTION: ${DB_CONNECTION:-pgsql}
   DB_HOST: ${DOCKER_DB_HOST:-postgres}
   DB_PORT: ${DOCKER_DB_PORT:-5432}
-  DB_DATABASE: ${DB_DATABASE:-larapi}
-  DB_USERNAME: ${DB_USERNAME:-larapi}
+  DB_DATABASE: ${DB_DATABASE:-larapix}
+  DB_USERNAME: ${DB_USERNAME:-larapix}
   DB_PASSWORD: ${DB_PASSWORD:-secret}
   DB_SCHEMAS_ENABLED: ${DB_SCHEMAS_ENABLED:-true}
   JWT_SECRET: ${JWT_SECRET:-}
@@ -26,7 +25,7 @@ x-app-env: &app-env
   AUTH_STATEFUL_ACCESS_TOKEN: ${AUTH_STATEFUL_ACCESS_TOKEN:-true}
   REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-1209600}
   AUTH_REFRESH_TRANSPORT: ${AUTH_REFRESH_TRANSPORT:-cookie}
-  AUTH_REFRESH_COOKIE_NAME: ${AUTH_REFRESH_COOKIE_NAME:-larapi_rt}
+  AUTH_REFRESH_COOKIE_NAME: ${AUTH_REFRESH_COOKIE_NAME:-larapix_rt}
   AUTH_REFRESH_COOKIE_PATH: ${AUTH_REFRESH_COOKIE_PATH:-/api/v1/auth}
   AUTH_REFRESH_COOKIE_SAMESITE: ${AUTH_REFRESH_COOKIE_SAMESITE:-Lax}
   AUTH_REFRESH_COOKIE_DOMAIN: ${AUTH_REFRESH_COOKIE_DOMAIN:-}
@@ -38,7 +37,7 @@ x-app-env: &app-env
   AUTH_TURNSTILE_SECRET: ${AUTH_TURNSTILE_SECRET:-}
   AUTH_RBAC_FRESH_LOOKUP: ${AUTH_RBAC_FRESH_LOOKUP:-false}
   HEALTH_CHECK_DB: ${HEALTH_CHECK_DB:-false}
-  LARAPI_CACHE_PATH: ${LARAPI_CACHE_PATH:-}
+  LARAPIX_CACHE_PATH: ${LARAPIX_CACHE_PATH:-}
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
   CORS_SUPPORTS_CREDENTIALS: ${CORS_SUPPORTS_CREDENTIALS:-false}
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
@@ -55,40 +54,24 @@ x-app-env: &app-env
   REDIS_PORT: ${REDIS_PORT:-6379}
 
 services:
-  frankenphp-classic:
+  frankenphp:
     profiles: ["frankenphp"]
     build:
       context: .
       dockerfile: docker/Dockerfile
       target: frankenphp
     ports:
-      - "${HTTP_PORT:-8080}:8080"
+      - "${FRANKENPHP_PORT:-8410}:8080"
     environment:
       <<: *app-env
       HTTP_RUNTIME: frankenphp
-      FRANKENPHP_MODE: classic
-    volumes:
-      - larapi_logs:/app/storage/logs
-      - larapi_app_data:/app/storage/app
-    restart: unless-stopped
-
-  frankenphp-worker:
-    profiles: ["worker"]
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: frankenphp
-    ports:
-      - "${HTTP_PORT:-8080}:8080"
-    environment:
-      <<: *app-env
-      HTTP_RUNTIME: frankenphp
-      FRANKENPHP_MODE: worker
       FRANKENPHP_WORKERS: ${FRANKENPHP_WORKERS:-4}
       FRANKENPHP_MAX_REQUESTS: ${FRANKENPHP_MAX_REQUESTS:-1000}
     volumes:
-      - larapi_logs:/app/storage/logs
-      - larapi_app_data:/app/storage/app
+      - larapix_logs:/app/storage/logs
+      - larapix_app_data:/app/storage/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   php-fpm:
@@ -101,8 +84,10 @@ services:
       <<: *app-env
       HTTP_RUNTIME: fpm
     volumes:
-      - larapi_logs:/app/storage/logs
-      - larapi_app_data:/app/storage/app
+      - larapix_logs:/app/storage/logs
+      - larapix_app_data:/app/storage/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   nginx:
@@ -112,7 +97,7 @@ services:
       dockerfile: docker/Dockerfile
       target: nginx
     ports:
-      - "${HTTP_PORT:-8080}:8080"
+      - "${FPM_NGINX_PORT:-8420}:8080"
     depends_on:
       php-fpm:
         condition: service_healthy
@@ -122,15 +107,15 @@ services:
     profiles: ["postgres"]
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${DB_DATABASE:-larapi}
-      POSTGRES_USER: ${DB_USERNAME:-larapi}
+      POSTGRES_DB: ${DB_DATABASE:-larapix}
+      POSTGRES_USER: ${DB_USERNAME:-larapix}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
-      - larapi_pgdata:/var/lib/postgresql/data
+      - larapix_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-larapi} -d ${DB_DATABASE:-larapi}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-larapix} -d ${DB_DATABASE:-larapix}"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -149,6 +134,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  larapi_logs:
-  larapi_app_data:
-  larapi_pgdata:
+  larapix_logs:
+  larapix_app_data:
+  larapix_pgdata:

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Module;
+namespace Larapix\Core\Module;
 
-use Larapi\Core\Contracts\ServiceProviderInterface;
+use Larapix\Core\Contracts\ServiceProviderInterface;
 
 final readonly class ModuleManifest
 {

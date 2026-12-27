@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Auth;
 
 use App\Modules\Auth\RefreshTokens\RefreshTokenRepositoryInterface;
-use Larapi\Core\Application\Uuid;
-use Larapi\Core\Contracts\AuthenticatableInterface;
-use Larapi\Core\Contracts\AuthGuardInterface;
-use Larapi\Core\Http\Request;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Application\Uuid;
+use Larapix\Core\Contracts\AuthenticatableInterface;
+use Larapix\Core\Contracts\AuthGuardInterface;
+use Larapix\Core\Http\Request;
+use Larapix\Core\Http\RequestContext;
 
 /**
  * Worker-safe JWT authentication guard with optional DB-backed instant revocation.

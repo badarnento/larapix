@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Module;
+namespace Larapix\Core\Module;
 
 use JsonException;
 
@@ -12,7 +12,7 @@ use JsonException;
  * Resolution order:
  * 1. Compiled PHP cache manifest (zero filesystem scanning in production).
  * 2. Explicit manifest entries from bootstrap/modules.php.
- * 3. Optional directory auto-discovery and Composer extra.larapi.modules entries.
+ * 3. Optional directory auto-discovery and Composer extra.larapix.modules entries.
  */
 final class ModuleDiscovery
 {
@@ -158,7 +158,7 @@ final class ModuleDiscovery
     }
 
     /**
-     * Parses vendor/composer/installed.json for external packages declaring extra.larapi.modules.
+     * Parses vendor/composer/installed.json for external packages declaring extra.larapix.modules.
      *
      * @return list<string>
      */
@@ -194,11 +194,11 @@ final class ModuleDiscovery
 
             $extra = $package['extra'] ?? null;
 
-            if (! is_array($extra) || ! isset($extra['larapi']) || ! is_array($extra['larapi'])) {
+            if (! is_array($extra) || ! isset($extra['larapix']) || ! is_array($extra['larapix'])) {
                 continue;
             }
 
-            $moduleEntries = $extra['larapi']['modules'] ?? null;
+            $moduleEntries = $extra['larapix']['modules'] ?? null;
 
             if (! is_array($moduleEntries)) {
                 continue;

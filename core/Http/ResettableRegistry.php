@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
-use Larapi\Core\Contracts\ResettableInterface;
+use Larapix\Core\Contracts\ResettableInterface;
 use Throwable;
 
 final class ResettableRegistry

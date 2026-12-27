@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\User;
 
 use Illuminate\Database\Eloquent\Model;
-use Larapi\Core\Database\SchemaResolver;
-use Larapi\Core\Database\UsesSchema;
+use Larapix\Core\Database\SchemaResolver;
+use Larapix\Core\Database\UsesSchema;
 
 /**
  * Eloquent model confined to User module Persistence (`credentials.users` on pgsql/sqlsrv).

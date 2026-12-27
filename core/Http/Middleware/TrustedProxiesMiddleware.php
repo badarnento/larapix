@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http\Middleware;
+namespace Larapix\Core\Http\Middleware;
 
 use Closure;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Http\Request;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Http\Request;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Response;
 

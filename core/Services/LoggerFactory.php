@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Services;
+namespace Larapix\Core\Services;
 
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Http\RequestContext;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Http\RequestContext;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\HandlerInterface;
 use Monolog\Handler\NullHandler;
@@ -27,7 +27,7 @@ final class LoggerFactory
     public function create(?string $channel = null): LoggerInterface
     {
         $channelName = $channel ?? $this->config->string('logging.default', 'stack');
-        $loggerName = $this->config->string('app.name', 'larapi');
+        $loggerName = $this->config->string('app.name', 'larapix');
 
         $handlers = $this->resolveHandlers($channelName);
 
@@ -119,7 +119,7 @@ final class LoggerFactory
      */
     private function createDailyHandler(array $channelConfig): HandlerInterface
     {
-        $fileName = is_string($channelConfig['path'] ?? null) ? $channelConfig['path'] : 'larapi.log';
+        $fileName = is_string($channelConfig['path'] ?? null) ? $channelConfig['path'] : 'larapix.log';
         $path = str_starts_with($fileName, '/')
             ? $fileName
             : rtrim($this->logsPath, '/') . '/' . ltrim($fileName, '/');

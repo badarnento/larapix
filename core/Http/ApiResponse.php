@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Standardized API response factory enforcing Larapi's JSON envelope,
+ * Standardized API response factory enforcing Larapix's JSON envelope,
  * RFC 9110 empty 204 responses, and raw response escape hatches.
  */
 final class ApiResponse
@@ -25,14 +25,15 @@ final class ApiResponse
         array $meta = [],
         array $headers = [],
     ): JsonResponse {
-        $resolvedMeta = self::buildMeta($requestId, $meta);
-
         $payload = [
             'success' => true,
             'message' => $message,
             'data' => $data,
-            'meta' => $resolvedMeta,
         ];
+
+        if ($meta !== []) {
+            $payload['meta'] = $meta;
+        }
 
         return self::jsonResponse($payload, $status, $requestId, $headers);
     }

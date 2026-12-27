@@ -1,12 +1,12 @@
 {
-    "name": "larapi/larapi",
+    "name": "larapix/larapix",
     "description": "Laravel-inspired. API-optimized. Lightweight modular API-first backend application starter powered by selected Illuminate components.",
     "type": "project",
     "license": "MIT",
     "keywords": [
         "php",
         "api",
-        "larapi",
+        "larapix",
         "illuminate",
         "modular",
         "frankenphp",
@@ -39,8 +39,8 @@
     },
     "autoload": {
         "psr-4": {
-            "Larapi\\Core\\": "core/",
-            "Larapi\\Extensions\\": "extensions/",
+            "Larapix\\Core\\": "core/",
+            "Larapix\\Extensions\\": "extensions/",
             "App\\": "app/",
             "Database\\Seeders\\": "database/seeders/"
         }

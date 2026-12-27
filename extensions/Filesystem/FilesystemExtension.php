@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Extensions\Filesystem;
+namespace Larapix\Extensions\Filesystem;
 
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Extension\AbstractExtension;
-use Larapi\Core\Extension\ExtensionContext;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Extension\AbstractExtension;
+use Larapix\Core\Extension\ExtensionContext;
 
 final class FilesystemExtension extends AbstractExtension
 {

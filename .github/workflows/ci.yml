@@ -46,13 +46,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_DB: larapi_ci
-          POSTGRES_USER: larapi
+          POSTGRES_DB: larapix_ci
+          POSTGRES_USER: larapix
           POSTGRES_PASSWORD: secret
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U larapi -d larapi_ci"
+          --health-cmd="pg_isready -U larapix -d larapix_ci"
           --health-interval=5s
           --health-timeout=3s
           --health-retries=10
@@ -63,8 +63,8 @@ jobs:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
-      DB_DATABASE: larapi_ci
-      DB_USERNAME: larapi
+      DB_DATABASE: larapix_ci
+      DB_USERNAME: larapix
       DB_PASSWORD: secret
       DB_SCHEMAS_ENABLED: true
       JWT_SECRET: ci-test-jwt-secret-key-at-least-32-characters-long
@@ -88,16 +88,16 @@ jobs:
           php artisan migrate
           php artisan migrate:status
           php artisan db:seed
-          php artisan auth:create-admin --email=ci-admin@larapi.test --password=CiStrongPassword123!
+          php artisan auth:create-admin --email=ci-admin@larapix.test --password=CiStrongPassword123!
           php artisan auth:prune-tokens --days=0
           php -r '
-            $pdo = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=larapi_ci", "larapi", "secret", [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=larapix_ci", "larapix", "secret", [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
             $pdo->exec("CREATE TABLE master.external_keep (id SERIAL PRIMARY KEY)");
             $pdo->exec("INSERT INTO master.external_keep DEFAULT VALUES");
           '
           php artisan migrate:rollback
           php -r '
-            $pdo = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=larapi_ci", "larapi", "secret", [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=larapix_ci", "larapix", "secret", [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
             $count = (int) $pdo->query("SELECT COUNT(*) FROM master.external_keep")->fetchColumn();
             if ($count !== 1) { exit(1); }
             echo "EXTERNAL_TABLE_PRESERVED_OK\n";
@@ -111,7 +111,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Docker Compose profiles
-        run: docker compose --profile frankenphp --profile worker --profile fpm --profile postgres --profile redis config --quiet
+        run: docker compose --profile frankenphp --profile fpm --profile postgres --profile redis config --quiet
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

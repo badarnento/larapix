@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Larapi\Extensions\Filesystem\FilesystemExtension;
-use Larapi\Extensions\Queue\QueueExtension;
-use Larapi\Extensions\Redis\RedisExtension;
-use Larapi\Extensions\Scheduler\SchedulerExtension;
+use Larapix\Extensions\Filesystem\FilesystemExtension;
+use Larapix\Extensions\Queue\QueueExtension;
+use Larapix\Extensions\Redis\RedisExtension;
+use Larapix\Extensions\Scheduler\SchedulerExtension;
 
 return [
     SchedulerExtension::class,

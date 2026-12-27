@@ -1,6 +1,6 @@
 # Optional Backend Extensions
 
-Larapi includes **4 optional backend extensions** under `extensions/`. All 4 are **disabled by default** in [config/features.php](../config/features.php) so lean API deployments pay zero boot or dependency overhead.
+Larapix includes **4 optional backend extensions** under `extensions/`. All 4 are **disabled by default** in [config/features.php](../config/features.php) so lean API deployments pay zero boot or dependency overhead.
 
 ---
 
@@ -9,8 +9,8 @@ Larapi includes **4 optional backend extensions** under `extensions/`. All 4 are
 When an extension is disabled (`enabled => false`):
 - Its `register()` and `boot()` methods **never execute**.
 - Its runtime services and listeners are **never initialized**.
-- Attempting to resolve any of its advertised services from the container throws `Larapi\Core\Extension\ExtensionNotEnabledException` (rendered as `503 Service Unavailable` in production HTTP).
-- Larapi never silently enables an extension merely because a class is referenced.
+- Attempting to resolve any of its advertised services from the container throws `Larapix\Core\Extension\ExtensionNotEnabledException` (rendered as `503 Service Unavailable` in production HTTP).
+- Larapix never silently enables an extension merely because a class is referenced.
 
 When an extension is enabled (`enabled => true`):
 - Stage 8 (`DependencyValidation`) verifies extension dependencies, checks for cycles, validates `RuntimeMode` compatibility, and checks `requiredSymbols()` (failing fast with the exact `composer require` command if an optional `suggest` package is missing).
@@ -61,7 +61,7 @@ php artisan extension:list
 ## 4. Usage Examples
 
 ### Filesystem (`StorageInterface`)
-Inject `Larapi\Extensions\Filesystem\StorageInterface` (never `LocalStorageDriver` — enforced by Pest Arch):
+Inject `Larapix\Extensions\Filesystem\StorageInterface` (never `LocalStorageDriver` — enforced by Pest Arch):
 
 ```php
 $storage->put('exports/report.csv', $csvContents);
@@ -71,10 +71,10 @@ $contents = $storage->get('exports/report.csv');
 `LocalStorageDriver` normalizes paths and rejects `..` path-traversal attempts with `InvalidArgumentException`.
 
 ### Queue (`QueueDispatcherInterface` + `QueueWorker`)
-Implement `Larapi\Extensions\Queue\JobInterface` and dispatch via `QueueDispatcherInterface`. `QueueWorker` catches per-job exceptions, logs failures, and runs `ResettableRegistry::resetAll()` in `finally` after every job.
+Implement `Larapix\Extensions\Queue\JobInterface` and dispatch via `QueueDispatcherInterface`. `QueueWorker` catches per-job exceptions, logs failures, and runs `ResettableRegistry::resetAll()` in `finally` after every job.
 
 ### Scheduler (`SchedulerInterface`)
 Register cron tasks in `routes/console.php` using `$scheduler->call('prune-tokens', '0 3 * * *', ...)`. The scheduler registers its service in console and scheduler modes. HTTP boot still discovers its descriptor and evaluates the feature configuration.
 
 ### Redis (`RedisClientInterface`)
-Inject `Larapi\Extensions\Redis\RedisClientInterface`. `PhpRedisClient` opens the TCP socket lazily on the first command (`get`, `set`, `delete`, `exists`, `ping`), keeping application bootstrap fast even when Redis is enabled.
+Inject `Larapix\Extensions\Redis\RedisClientInterface`. `PhpRedisClient` opens the TCP socket lazily on the first command (`get`, `set`, `delete`, `exists`, `ping`), keeping application bootstrap fast even when Redis is enabled.

@@ -2,39 +2,39 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Application;
+namespace Larapix\Core\Application;
 
 use Closure;
 use Illuminate\Contracts\Events\Dispatcher as IlluminateEventDispatcherContract;
 use Illuminate\Events\Dispatcher as IlluminateEventDispatcher;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ContainerInterface;
-use Larapi\Core\Contracts\RateLimiterStoreInterface;
-use Larapi\Core\Contracts\ServiceProviderInterface;
-use Larapi\Core\Extension\ExtensionInterface;
-use Larapi\Core\Extension\ExtensionManager;
-use Larapi\Core\Http\ExceptionRenderer;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\Middleware\ApiKeyMiddleware;
-use Larapi\Core\Http\Middleware\CorsMiddleware;
-use Larapi\Core\Http\Middleware\InMemoryRateLimiterStore;
-use Larapi\Core\Http\Middleware\RateLimitMiddleware;
-use Larapi\Core\Http\Middleware\SecurityHeadersMiddleware;
-use Larapi\Core\Http\Middleware\TrustedProxiesMiddleware;
-use Larapi\Core\Http\RequestContext;
-use Larapi\Core\Http\ResettableRegistry;
-use Larapi\Core\Http\ResponseEmitter;
-use Larapi\Core\Http\Router;
-use Larapi\Core\Http\ValidatorFactory;
-use Larapi\Core\Module\ModuleManager;
-use Larapi\Core\Module\ModuleManifest;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ContainerInterface;
+use Larapix\Core\Contracts\RateLimiterStoreInterface;
+use Larapix\Core\Contracts\ServiceProviderInterface;
+use Larapix\Core\Extension\ExtensionInterface;
+use Larapix\Core\Extension\ExtensionManager;
+use Larapix\Core\Http\ExceptionRenderer;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\Middleware\ApiKeyMiddleware;
+use Larapix\Core\Http\Middleware\CorsMiddleware;
+use Larapix\Core\Http\Middleware\InMemoryRateLimiterStore;
+use Larapix\Core\Http\Middleware\RateLimitMiddleware;
+use Larapix\Core\Http\Middleware\SecurityHeadersMiddleware;
+use Larapix\Core\Http\Middleware\TrustedProxiesMiddleware;
+use Larapix\Core\Http\RequestContext;
+use Larapix\Core\Http\ResettableRegistry;
+use Larapix\Core\Http\ResponseEmitter;
+use Larapix\Core\Http\Router;
+use Larapix\Core\Http\ValidatorFactory;
+use Larapix\Core\Module\ModuleManager;
+use Larapix\Core\Module\ModuleManifest;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 
 /**
- * Independent Larapi Application composition root.
+ * Independent Larapix Application composition root.
  *
  * Coordinates specialized managers without inheriting from Laravel's
  * Illuminate\Foundation\Application or relying on global static facades.
@@ -235,11 +235,11 @@ final class Application implements ApplicationInterface
 
     /**
      * Returns the release-private framework cache directory (config.php, modules.php, routes.php).
-     * Honors LARAPI_CACHE_PATH so container deployments can keep release caches isolated from shared storage.
+     * Honors LARAPIX_CACHE_PATH so container deployments can keep release caches isolated from shared storage.
      */
     public function cachePath(string $path = ''): string
     {
-        $configured = Env::nullableString('LARAPI_CACHE_PATH');
+        $configured = Env::nullableString('LARAPIX_CACHE_PATH');
 
         if ($configured !== null && trim($configured) !== '') {
             $trimmed = trim($configured);

@@ -2,9 +2,9 @@
 
 ---
 
-## 1. CLI Commands (`php artisan` / `php bin/larapi`)
+## 1. CLI Commands (`php artisan`)
 
-Larapi provides **21 Symfony Console commands** (19 built-in + `auth:create-admin` and `auth:prune-tokens` registered in [routes/console.php](../routes/console.php)):
+Larapix provides **21 Symfony Console commands** (19 built-in + `auth:create-admin` and `auth:prune-tokens` registered in [routes/console.php](../routes/console.php)):
 
 | Command | Purpose |
 | --- | --- |
@@ -19,7 +19,7 @@ Larapi provides **21 Symfony Console commands** (19 built-in + `auth:create-admi
 | `php artisan make:request <Name> [--module=] [--force]` | Generate a `FormRequest` validation class |
 | `php artisan make:service <Name> [--module=] [--force]` | Generate a service class |
 | `php artisan make:repository <Name> [--module=] [--force]` | Generate a repository interface + Eloquent implementation |
-| `php artisan make:migration <name> [--table=] [--schema=master]` | Create a timestamped driver-aware `Larapi\Core\Database\Migration` file (defaults to `SchemaResolver::MASTER`) |
+| `php artisan make:migration <name> [--table=] [--schema=master]` | Create a timestamped driver-aware `Larapix\Core\Database\Migration` file (defaults to `SchemaResolver::MASTER`) |
 | `php artisan migrate` | Run pending migrations (creates `system` schema on PostgreSQL automatically) |
 | `php artisan migrate:rollback [--step=]` | Roll back the last migration batch (or `N` individual migrations with `--step`) without dropping shared schemas |
 | `php artisan migrate:status` | Display migration status and batch numbers |

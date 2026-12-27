@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| Larapi Production OPcache Preload Script
+| Larapix Production OPcache Preload Script
 |--------------------------------------------------------------------------
 |
 | Preloads core runtime, HTTP kernel, database, and service files into

@@ -1,26 +1,26 @@
-# Larapi
+# Larapix
 
 **Laravel-inspired. API-optimized.**
 
 > *"Keep what matters. Remove what doesn't. Build only what you need."*
 
-**Larapi** is a lightweight, modular, API-first PHP backend application starter powered by selected **Laravel Illuminate Components**. Designed for REST APIs, modular monoliths, and microservices, Larapi introduces its own independent application kernel, 13-stage deterministic lifecycle, Pragmatic Hexagonal module system, OFF-by-default optional extension engine, and multi-runtime HTTP architecture.
+**Larapix** is a lightweight, modular, API-first PHP backend application starter powered by selected **Laravel Illuminate Components**. Designed for REST APIs, modular monoliths, and microservices, Larapix introduces its own independent application kernel, 13-stage deterministic lifecycle, Pragmatic Hexagonal module system, OFF-by-default optional extension engine, and multi-runtime HTTP architecture.
 
-> **Independence Notice**: Larapi is an independent open-source project inspired by the lightweight philosophy behind Laravel Lumen. It is **not** an official Laravel product, an official Lumen successor, or a Laravel fork, and does **not** use `laravel/framework` or `Illuminate\Foundation\Application`.
+> **Independence Notice**: Larapix is an independent open-source project inspired by the lightweight philosophy behind Laravel Lumen. It is **not** an official Laravel product, an official Lumen successor, or a Laravel fork, and does **not** use `laravel/framework` or `Illuminate\Foundation\Application`.
 
 ---
 
 ## Key Features
 
-- **Independent Composition Kernel**: Custom `Larapi\Core\Application\Application` composing individual `illuminate/*` packages (`^13.49`) with zero Blade, Vite, frontend, session, or static-facade bloat.
+- **Independent Composition Kernel**: Custom `Larapix\Core\Application\Application` composing individual `illuminate/*` packages (`^13.49`) with zero Blade, Vite, frontend, session, or static-facade bloat.
 - **13-Stage Deterministic Lifecycle**: Observable, fail-fast ordered bootstrap inside `Application::boot()` with runtime-scoped initialization (`Http`, `Console`, `QueueWorker`, `Scheduler`).
-- **Multi-Runtime HTTP Portability**: One shared `HttpKernel` across **PHP Built-in Server**, **FrankenPHP Classic**, **FrankenPHP Worker**, and **PHP-FPM + Nginx**.
+- **Multi-Runtime HTTP Portability**: One shared `HttpKernel` across **PHP Built-in Server**, **FrankenPHP (Persistent Worker)**, and **PHP-FPM + Nginx**.
 - **First-Class Persistent Worker Safety**: `ResettableInterface` registry, `ContainerInterface::forgetScopedInstances()`, `Request` cleanup inside `try/finally`, and configurable `FRANKENPHP_MAX_REQUESTS` recycling — eliminating cross-request auth and state leaks.
-- **Hybrid Module System**: Explicit `module.php` manifests, topological dependency resolution with cycle/duplicate detection, compiled production cache (`php artisan optimize`), and external Composer module support (`extra.larapi.modules`).
+- **Hybrid Module System**: Explicit `module.php` manifests, topological dependency resolution with cycle/duplicate detection, compiled production cache (`php artisan optimize`), and external Composer module support (`extra.larapix.modules`).
 - **4 Optional Backend Extensions (All OFF by Default)**: `Queue`, `Scheduler` (console-only), `Redis`, and `Filesystem` — each in a single flat folder with optional vendor packages kept in `composer.json` `suggest`.
 - **Security, Session-Bound JWT, HttpOnly Refresh Sessions & RBAC**: Production exception sanitization, UUIDv7 `X-Request-Id` correlation, defensive security headers, fail-closed trusted proxies & CORS credentials, header-only constant-time `api.key`, route `throttle`, recursive log redaction, AES-256-CBC encryption, session-bound JWT access tokens (`AUTH_STATEFUL_ACCESS_TOKEN=true`), HttpOnly refresh cookies (`AUTH_REFRESH_TRANSPORT=cookie|body|both`), `credentials.refresh_sessions` in-place CAS rotation with 30s reuse grace window & `AUTH_MAX_SESSIONS=2` eviction, expired-Bearer logout, opt-in OTP & Cloudflare Turnstile (OFF by default), and normalized RBAC (`role:` / `permission:` middleware).
 - **Driver-Aware Per-Schema Database**: PostgreSQL default (`pgsql`) organizing tables by logical schema (`system.migrations`, `credentials.*`, `master.*`) on `pgsql`/`sqlsrv`, with automatic unqualified fallback on `sqlite`/`mysql`.
-- **Developer CLI, CI & Strict QA**: `symfony/console` CLI (`php artisan` / `php bin/larapi`) with 21 commands (including `auth:create-admin` & `auth:prune-tokens`), GitHub Actions CI (`.github/workflows/ci.yml`), Pest 4 (+ Pest Arch), PHPStan Level 8, and Laravel Pint (PER/PSR-12).
+- **Developer CLI, CI & Strict QA**: `symfony/console` CLI (`php artisan`) with 21 commands (including `auth:create-admin` & `auth:prune-tokens`), GitHub Actions CI (`.github/workflows/ci.yml`), Pest 4 (+ Pest Arch), PHPStan Level 8, and Laravel Pint (PER/PSR-12).
 
 ---
 
@@ -30,11 +30,11 @@ See [docs/architecture.md](docs/architecture.md) for the full technology stack, 
 
 ```mermaid
 flowchart TB
-    EP["Entry Points: public/index.php | public/worker.php | bin/larapi (artisan)"]
-    RT["Runtime Adapters: BuiltIn | FrankenPHP Classic | FrankenPHP Worker | PHP-FPM"]
-    CORE["Core Platform (Larapi\\Core): Application | Http & Router | Database | Services | Modules | Extensions"]
+    EP["Entry Points: public/index.php | public/worker.php | artisan"]
+    RT["Runtime Adapters: BuiltIn | FrankenPHP (Worker) | PHP-FPM"]
+    CORE["Core Platform (Larapix\\Core): Application | Http & Router | Database | Services | Modules | Extensions"]
     MODS["Application Modules (App\\Modules): Health | Auth (JWT+Refresh+RBAC) | User"]
-    EXTS["Optional Backend Extensions (Larapi\\Extensions — 4 flat folders, OFF by default)"]
+    EXTS["Optional Backend Extensions (Larapix\\Extensions — 4 flat folders, OFF by default)"]
 
     EP --> RT --> CORE
     CORE --> MODS
@@ -49,10 +49,9 @@ See [docs/architecture.md](docs/architecture.md) and [docs/modules.md](docs/modu
 
 | Runtime | Use Case | Entry Point | Start Command |
 | --- | --- | --- | --- |
-| **PHP Built-in Server** | Local development | `public/index.php` + `router.php` | `php artisan serve` |
-| **FrankenPHP Classic** | Isolated container HTTP | `public/index.php` | `docker compose --profile frankenphp up --build` |
-| **FrankenPHP Worker** | High-throughput persistent worker pool | `public/worker.php` | `docker compose --profile worker up --build` |
-| **PHP-FPM + Nginx** | Traditional FastCGI production | `public/index.php` | `docker compose --profile fpm up --build` |
+| **PHP Built-in Server** | Local development | `public/index.php` + `router.php` | `php artisan serve` (`:8400`) |
+| **FrankenPHP (Worker)** | Persistent worker pool (configurable `FRANKENPHP_WORKERS=1..N`) | `public/worker.php` | `docker compose --profile frankenphp up --build` (`:8410`) |
+| **PHP-FPM + Nginx** | Traditional FastCGI production | `public/index.php` | `docker compose --profile fpm up --build` (`:8420`) |
 
 **Measured Baseline (PHP 8.3.37 CLI, `php scripts/benchmark.php`)**:
 - Cold bootstrap (`GET /api/v1/health`, uncached): `3.39 ms` p50 (`4.29 ms` mean)
@@ -77,8 +76,8 @@ Full metrics & live Docker measurements: [docs/runtimes.md](docs/runtimes.md).
 > Coming from Laravel? Read [Getting Started & Laravel Cheat Sheet](docs/getting-started.md) — it covers setup and the only differences you need to know.
 
 ```bash
-git clone <repository-url> larapi
-cd larapi
+git clone <repository-url> larapix
+cd larapix
 composer install
 composer setup      # creates .env + runs php artisan key:generate & jwt:secret
 
@@ -87,28 +86,29 @@ php artisan migrate
 php artisan db:seed
 php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
 
-# Start local development server
-php artisan serve --host=127.0.0.1 --port=8000
+# Start local development server (default port 8400)
+php artisan serve --host=127.0.0.1 --port=8400
 ```
 
 Verify the running API:
 
 ```bash
-curl -i http://127.0.0.1:8000/api/v1/health
+curl -i http://127.0.0.1:8400/api/v1/health
 ```
 
 ---
 
 ## Runtime Configuration
 
-Configure HTTP runtime behavior in `config/runtime.php` (via `.env`):
+Configure HTTP runtime behavior in `config/runtime.php` (via `.env`). Each runtime has its own dedicated `84xx` port so local development and Docker runtimes never collide:
 
 ```dotenv
 HTTP_RUNTIME=builtin          # builtin | frankenphp | fpm
 HTTP_HOST=127.0.0.1
-HTTP_PORT=8000
-FRANKENPHP_MODE=classic       # classic | worker
-FRANKENPHP_WORKERS=4
+HTTP_PORT=8400                # php artisan serve
+FRANKENPHP_PORT=8410          # docker compose --profile frankenphp
+FPM_NGINX_PORT=8420           # docker compose --profile fpm
+FRANKENPHP_WORKERS=4          # set 1 for single persistent worker
 FRANKENPHP_MAX_REQUESTS=1000
 ```
 
@@ -121,11 +121,11 @@ Invalid values fail fast during Lifecycle Stage 2 via `RuntimeConfigValidator`.
 Profiles keep HTTP runtimes mutually exclusive and optional databases out of default runs:
 
 ```bash
-# FrankenPHP Classic
+# FrankenPHP (Persistent Worker — tune FRANKENPHP_WORKERS in .env)
 docker compose --profile frankenphp up --build
 
-# FrankenPHP Worker + PostgreSQL + Redis
-docker compose --profile worker --profile postgres --profile redis up --build
+# FrankenPHP + PostgreSQL + Redis
+docker compose --profile frankenphp --profile postgres --profile redis up --build
 
 # PHP-FPM + Nginx
 docker compose --profile fpm up --build
@@ -207,9 +207,9 @@ php artisan test --testsuite=Architecture
 
 ## Project Status
 
-Larapi is implemented and verified as a lean, API-first backend starter:
+Larapix is implemented and verified as a lean, API-first backend starter:
 - **Static, Security & Test QA**: `composer audit --locked --no-dev` passes with **0 advisories**; `composer qa` passes with **0 PHPStan Level 8 errors across 205 files**, Laravel Pint clean, **87 passed (697 assertions)** on PHP 8.3 hosts without `pdo_sqlite`, and **89 passed (715 assertions, 0 DB skips)** inside the PHP 8.4 Docker image.
-- **Live Docker Verification**: Both `frankenphp` and `php-fpm` images verified with `display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, and `expose_php=Off`. FrankenPHP Worker mode (`Caddyfile.worker`) verified live with `/app/public/worker.php` handling dynamic URLs and **`3 / 3 / 2`** boot-ID reuse & graceful recycling at `FRANKENPHP_MAX_REQUESTS=3` (see [docs/runtimes.md](docs/runtimes.md)).
+- **Live Docker Verification**: Both `frankenphp` and `php-fpm` images verified with `display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, and `expose_php=Off`. FrankenPHP (`docker/frankenphp/Caddyfile`) runs persistent worker mode directly via `/app/public/worker.php`, verified live with **`3 / 3 / 2`** boot-ID reuse & graceful recycling at `FRANKENPHP_MAX_REQUESTS=3` (see [docs/runtimes.md](docs/runtimes.md)).
 
 ## License
 

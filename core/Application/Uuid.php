@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Application;
+namespace Larapix\Core\Application;
 
 /**
  * Zero-dependency RFC 9562 UUIDv7 generator and validator.

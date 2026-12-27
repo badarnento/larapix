@@ -1,6 +1,6 @@
 # Security Architecture
 
-Security controls are built directly into Larapi's HTTP pipeline, `Auth` module, and core services rather than bolted on after the fact.
+Security controls are built directly into Larapix's HTTP pipeline, `Auth` module, and core services rather than bolted on after the fact.
 
 ---
 
@@ -9,14 +9,14 @@ Security controls are built directly into Larapi's HTTP pipeline, `Auth` module,
 | Control | Default | Implementation |
 | --- | --- | --- |
 | **Exception Sanitization** | **ON** | `ExceptionRenderer` hides SQL, stack traces, secrets, and file paths whenever `APP_DEBUG=false`. |
-| **Request Correlation ID** | **ON** | `HttpKernel::handle()` validates incoming UUIDs once per request (blocking header/log forging) or generates RFC 9562 UUIDv7, propagating `X-Request-Id` on both request and response plus `meta.request_id`. |
+| **Request Correlation ID** | **ON** | `HttpKernel::handle()` validates incoming UUIDs once per request (blocking header/log forging) or generates RFC 9562 UUIDv7, propagating `X-Request-Id` on every request/response header and Monolog log record, plus `meta.request_id` on error JSON responses. |
 | **Security Headers** | **ON** | `SecurityHeadersMiddleware` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`; `ResponseEmitter` strips `X-Powered-By`. |
 | **Trusted Proxies** | **Fail-Closed** | `TrustedProxiesMiddleware` ignores `X-Forwarded-*` unless `TRUSTED_PROXIES` is explicitly configured, and resets trusted proxy state per request. |
 | **CORS** | **Config-Driven & Fail-Closed** | `CorsMiddleware` handles empty `204` preflight, exposes `X-Request-Id`, preserves CORS headers on `4xx`/`5xx` errors, supports `CORS_SUPPORTS_CREDENTIALS`, and fails closed (never reflects origins) if `*` is paired with credentials. |
 | **Rate Limiting** | **Opt-In Route (`throttle`)** | `RateLimitMiddleware` backed by `CacheRateLimiterStore` (`RATE_LIMIT_STORE=cache`, sharing best-effort fixed-window counters across local workers using the same file store; array counters are process-local) emitting `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After`, and `429`. For strict multi-replica limits, enforce at the ingress or bind an atomic Redis `RateLimiterStoreInterface`. |
 | **API Key Auth** | **Opt-In Route (`api.key`)** | `ApiKeyMiddleware` reads headers **only** (never query strings) and compares keys using constant-time `hash_equals()`. |
 | **Session-Bound JWT Auth** | **Opt-In Route (`auth`)** | `FirebaseJwtTokenService` + `JwtAuthGuard` fail closed on missing/short `JWT_SECRET` (< 32 chars), restrict allowed algorithms (`HS256`/`HS384`/`HS512`), require `exp`, `iat` (`exp > iat`), exact `iss === JWT_ISSUER`, optional `JWT_AUDIENCE` (`aud`), and verify `(sid, user_id, sha256(token))` + `users.is_active` against `credentials.refresh_sessions` when `AUTH_STATEFUL_ACCESS_TOKEN=true` (default) for instant revocation. |
-| **Refresh Sessions & HttpOnly Cookie** | **ON (`Auth` module)** | One row per device session in `credentials.refresh_sessions` (`session_id` UUIDv7, `token_hash`, `previous_token_hash`, `rotated_at`, `access_token_hash`, `ip_address`, `user_agent`). Configurable transport (`AUTH_REFRESH_TRANSPORT=cookie\|body\|both`, default `cookie` via HttpOnly `larapi_rt`), `AUTH_MAX_SESSIONS=2` oldest-session eviction, in-place CAS rotation, zero-Redis 30s reuse grace window, and `auth:prune-tokens`. |
+| **Refresh Sessions & HttpOnly Cookie** | **ON (`Auth` module)** | One row per device session in `credentials.refresh_sessions` (`session_id` UUIDv7, `token_hash`, `previous_token_hash`, `rotated_at`, `access_token_hash`, `ip_address`, `user_agent`). Configurable transport (`AUTH_REFRESH_TRANSPORT=cookie\|body\|both`, default `cookie` via HttpOnly `larapix_rt`), `AUTH_MAX_SESSIONS=2` oldest-session eviction, in-place CAS rotation, zero-Redis 30s reuse grace window, and `auth:prune-tokens`. |
 | **2-Step Login OTP & Turnstile** | **OFF by default** | Configurable via `AUTH_OTP_ENABLED=false` (DB-backed `credentials.auth_otps`, resend cooldown, increment-before-compare brute-force guard, atomic single-use consume, pluggable `OtpDeliveryInterface` fail-closed in production) and `AUTH_TURNSTILE_ENABLED=false` (`CloudflareTurnstileVerifier` via native `ext-curl`). |
 | **RBAC Authorization** | **Opt-In Route (`role`, `permission`)** | Normalized `credentials.{roles, permissions, role_permissions, user_roles}` tables, least-privilege `user` role on registration, `role:admin\|manager` & `permission:users.write` middleware, plus optional `AUTH_RBAC_FRESH_LOOKUP=true`. |
 | **Log Redaction** | **ON** | `SensitiveDataRedactor` recursively redacts sensitive keys (`password`, `token`, `authorization`, `x-api-key`, `secret`, etc.) before writing logs. |

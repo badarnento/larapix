@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Larapi\Core\Application\Application;
-use Larapi\Core\Application\RuntimeMode;
-use Larapi\Core\Runtime\HttpRuntimeInterface;
-use Larapi\Core\Runtime\RuntimeManager;
+use Larapix\Core\Application\Application;
+use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Runtime\HttpRuntimeInterface;
+use Larapix\Core\Runtime\RuntimeManager;
 
-return static function (?string $forceDriver = null, ?string $forceFrankenPhpMode = null): HttpRuntimeInterface {
+return static function (?string $forceDriver = null): HttpRuntimeInterface {
     /** @var Application $app */
     $app = require __DIR__ . '/app.php';
     $app->boot(RuntimeMode::Http);
 
-    return (new RuntimeManager())->createHttpRuntime($app, $forceDriver, $forceFrankenPhpMode);
+    return (new RuntimeManager())->createHttpRuntime($app, $forceDriver);
 };

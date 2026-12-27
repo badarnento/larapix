@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Database;
+namespace Larapix\Core\Database;
 
 use Closure;
 use Illuminate\Database\Capsule\Manager as CapsuleManager;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Database\Schema\Builder as SchemaBuilder;
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Application\ContainerAdapter;
-use Larapi\Core\Contracts\ConfigInterface;
-use Larapi\Core\Contracts\ResettableInterface;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\ContainerAdapter;
+use Larapix\Core\Contracts\ConfigInterface;
+use Larapix\Core\Contracts\ResettableInterface;
 use RuntimeException;
 use Throwable;
 
@@ -224,7 +224,7 @@ final class DatabaseManager implements ResettableInterface
             $settings['search_path'] = $this->schemas->searchPath();
         }
 
-        $settings['_larapi_schemas'] = [
+        $settings['_larapix_schemas'] = [
             'enabled' => $this->schemas->isEnabledForDriver($driver),
             'definitions' => $this->schemas->definitions(),
         ];

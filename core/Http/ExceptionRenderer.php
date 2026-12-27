@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Http;
+namespace Larapix\Core\Http;
 
 use Illuminate\Validation\ValidationException;
-use Larapi\Core\Extension\ExtensionNotEnabledException;
+use Larapix\Core\Extension\ExtensionNotEnabledException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;

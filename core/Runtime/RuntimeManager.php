@@ -2,19 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Larapi\Core\Runtime;
+namespace Larapix\Core\Runtime;
 
-use Larapi\Core\Application\ConfigurationException;
-use Larapi\Core\Contracts\ApplicationInterface;
-use Larapi\Core\Http\HttpKernel;
-use Larapi\Core\Http\ResponseEmitter;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Contracts\ApplicationInterface;
+use Larapix\Core\Http\HttpKernel;
+use Larapix\Core\Http\ResponseEmitter;
 
 final class RuntimeManager
 {
     public function createHttpRuntime(
         ApplicationInterface $app,
         ?string $forceDriver = null,
-        ?string $forceFrankenPhpMode = null,
     ): HttpRuntimeInterface {
         $config = $app->config();
         $driver = $forceDriver ?? $config->string('runtime.http.driver', 'builtin');
@@ -25,7 +24,11 @@ final class RuntimeManager
         return match ($driver) {
             'builtin' => new SingleRequestRuntime($kernel, $emitter, 'builtin'),
             'fpm' => new SingleRequestRuntime($kernel, $emitter, 'fpm'),
-            'frankenphp' => $this->createFrankenPhpRuntime($app, $kernel, $emitter, $forceFrankenPhpMode),
+            'frankenphp' => new FrankenPhpWorkerRuntime(
+                kernel: $kernel,
+                emitter: $emitter,
+                maxRequests: $config->int('runtime.frankenphp.max_requests', 1000),
+            ),
             default => throw new ConfigurationException(sprintf(
                 'Unsupported HTTP runtime driver "%s". Expected one of: builtin, frankenphp, fpm.',
                 $driver,
@@ -41,7 +44,7 @@ final class RuntimeManager
     public static function builtInServerCommand(
         string $basePath,
         string $host = '127.0.0.1',
-        int $port = 8000,
+        int $port = 8400,
         string $phpBinary = PHP_BINARY,
     ): array {
         return [
@@ -52,27 +55,5 @@ final class RuntimeManager
             rtrim($basePath, '/') . '/public',
             __DIR__ . '/router.php',
         ];
-    }
-
-    private function createFrankenPhpRuntime(
-        ApplicationInterface $app,
-        HttpKernel $kernel,
-        ResponseEmitter $emitter,
-        ?string $forceMode,
-    ): HttpRuntimeInterface {
-        $mode = $forceMode ?? $app->config()->string('runtime.frankenphp.mode', 'classic');
-
-        return match ($mode) {
-            'classic' => new SingleRequestRuntime($kernel, $emitter, 'frankenphp:classic'),
-            'worker' => new FrankenPhpWorkerRuntime(
-                kernel: $kernel,
-                emitter: $emitter,
-                maxRequests: $app->config()->int('runtime.frankenphp.max_requests', 1000),
-            ),
-            default => throw new ConfigurationException(sprintf(
-                'Unsupported FrankenPHP mode "%s". Expected "classic" or "worker".',
-                $mode,
-            )),
-        };
     }
 }
