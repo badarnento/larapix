@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+use Larapi\Core\Application\Application;
+use Larapi\Core\Application\RuntimeMode;
+use Larapi\Extensions\Filesystem\StorageInterface;
+use Larapi\Extensions\Queue\JobInterface;
+use Larapi\Extensions\Queue\QueueDispatcherInterface;
+use Larapi\Extensions\Queue\QueueWorker;
+use Larapi\Extensions\Redis\PhpRedisClient;
+use Larapi\Extensions\Redis\RedisClientInterface;
+use Larapi\Extensions\Scheduler\SchedulerInterface;
+
+it('processes jobs safely with Queue extension and isolates job failures', function (): void {
+    /** @var Application $app */
+    $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+    $app->withoutEnvLoading()
+        ->withFeatureOverrides(['queue' => ['enabled' => true, 'driver' => 'memory']])
+        ->boot(RuntimeMode::QueueWorker);
+
+    $dispatcher = $app->container()->make(QueueDispatcherInterface::class);
+    $worker = $app->container()->make(QueueWorker::class);
+
+    $executed = [];
+
+    $dispatcher->dispatch(new class ($executed) implements JobInterface {
+        /** @param list<string> $executed */
+        public function __construct(private array &$executed) {}
+
+        public function handle(): void
+        {
+            $this->executed[] = 'job-1';
+        }
+    });
+
+    $dispatcher->dispatch(new class implements JobInterface {
+        public function handle(): void
+        {
+            throw new RuntimeException('Transient job failure');
+        }
+    });
+
+    $dispatcher->dispatch(new class ($executed) implements JobInterface {
+        /** @param list<string> $executed */
+        public function __construct(private array &$executed) {}
+
+        public function handle(): void
+        {
+            $this->executed[] = 'job-3';
+        }
+    });
+
+    $count = $worker->work();
+
+    expect($count)->toBe(3)
+        ->and($executed)->toBe(['job-1', 'job-3'])
+        ->and($dispatcher->size())->toBe(0);
+});
+
+it('evaluates cron expressions and executes only due tasks in Scheduler extension', function (): void {
+    /** @var Application $app */
+    $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+    $app->withoutEnvLoading()
+        ->withFeatureOverrides(['scheduler' => ['enabled' => true]])
+        ->boot(RuntimeMode::Scheduler);
+
+    $scheduler = $app->container()->make(SchedulerInterface::class);
+    $ran = [];
+
+    $scheduler->call('every-minute', '* * * * *', static function () use (&$ran): void {
+        $ran[] = 'every-minute';
+    });
+    $scheduler->call('quarter-hour', '*/15 * * * *', static function () use (&$ran): void {
+        $ran[] = 'quarter-hour';
+    });
+    $scheduler->call('midnight-only', '0 0 * * *', static function () use (&$ran): void {
+        $ran[] = 'midnight-only';
+    });
+
+    $executedNames = $scheduler->runDue(new DateTimeImmutable('2026-12-26 14:30:00'));
+
+    expect($executedNames)->toBe(['every-minute', 'quarter-hour'])
+        ->and($ran)->toBe(['every-minute', 'quarter-hour']);
+});
+
+it('stores files safely with Filesystem extension and blocks path traversal', function (): void {
+    $tempRoot = sys_get_temp_dir() . '/larapi-fs-' . bin2hex(random_bytes(4));
+
+    try {
+        /** @var Application $app */
+        $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        $app->withoutEnvLoading()
+            ->withFeatureOverrides(['filesystem' => ['enabled' => true, 'driver' => 'local', 'root' => $tempRoot]])
+            ->boot(RuntimeMode::Http);
+
+        $storage = $app->container()->make(StorageInterface::class);
+
+        expect($storage->put('reports/summary.txt', 'hello-larapi'))->toBeTrue()
+            ->and($storage->exists('reports/summary.txt'))->toBeTrue()
+            ->and($storage->get('reports/summary.txt'))->toBe('hello-larapi')
+            ->and($storage->files('reports'))->toBe(['reports/summary.txt'])
+            ->and($storage->delete('reports/summary.txt'))->toBeTrue()
+            ->and($storage->exists('reports/summary.txt'))->toBeFalse();
+
+        expect(static fn() => $storage->put('../escape.txt', 'nope'))
+            ->toThrow(InvalidArgumentException::class, 'Path traversal is not allowed');
+    } finally {
+        if (is_dir($tempRoot . '/reports')) {
+            rmdir($tempRoot . '/reports');
+        }
+        if (is_dir($tempRoot)) {
+            rmdir($tempRoot);
+        }
+    }
+});
+
+it('keeps Redis extension lazy and never connects on resolve', function (): void {
+    if (! extension_loaded('redis')) {
+        test()->markTestSkipped('Requires ext-redis on the PHP runtime.');
+    }
+
+    /** @var Application $app */
+    $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+    $app->withoutEnvLoading()
+        ->withFeatureOverrides(['redis' => ['enabled' => true]])
+        ->boot(RuntimeMode::Http);
+
+    $redis = $app->container()->make(RedisClientInterface::class);
+
+    expect($redis)->toBeInstanceOf(PhpRedisClient::class)
+        ->and($redis->isConnected())->toBeFalse();
+});

@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Larapi\Extensions\Redis;
+
+use Larapi\Core\Extension\AbstractExtension;
+use Larapi\Core\Extension\ExtensionContext;
+
+final class RedisExtension extends AbstractExtension
+{
+    public function name(): string
+    {
+        return 'redis';
+    }
+
+    public function requiredSymbols(array $config = []): array
+    {
+        return [
+            'ext:redis' => 'PHP ext-redis (install php-redis / pecl install redis)',
+        ];
+    }
+
+    public function providedServices(): array
+    {
+        return [
+            RedisClientInterface::class,
+        ];
+    }
+
+    public function register(ExtensionContext $context): void
+    {
+        $host = is_string($context->option('host')) ? $context->option('host') : '127.0.0.1';
+        $port = is_int($context->option('port')) ? $context->option('port') : 6379;
+        $password = is_string($context->option('password')) ? $context->option('password') : null;
+        $database = is_int($context->option('database')) ? $context->option('database') : 0;
+
+        $context->container()->singleton(
+            RedisClientInterface::class,
+            static fn(): RedisClientInterface => new PhpRedisClient($host, $port, $password, $database),
+        );
+    }
+}

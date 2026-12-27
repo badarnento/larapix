@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Larapi\Extensions\Queue;
+
+use Larapi\Core\Http\ResettableRegistry;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * Isolated queue worker that resets per-execution state and catches job failures
+ * so a single broken job never corrupts subsequent jobs.
+ */
+final class QueueWorker
+{
+    public function __construct(
+        private readonly QueueDispatcherInterface $dispatcher,
+        private readonly ResettableRegistry $resettables,
+        private readonly LoggerInterface $logger,
+    ) {}
+
+    public function runNext(string $queue = 'default'): bool
+    {
+        $job = $this->dispatcher->pop($queue);
+
+        if ($job === null) {
+            return false;
+        }
+
+        try {
+            $job->handle();
+        } catch (Throwable $exception) {
+            $this->logger->error('Queue job execution failed', [
+                'queue' => $queue,
+                'job' => $job::class,
+                'error' => $exception->getMessage(),
+            ]);
+        } finally {
+            $this->resettables->resetAll();
+        }
+
+        return true;
+    }
+
+    public function work(string $queue = 'default', int $maxJobs = 100): int
+    {
+        $processed = 0;
+
+        while ($maxJobs <= 0 || $processed < $maxJobs) {
+            if (! $this->runNext($queue)) {
+                break;
+            }
+
+            $processed++;
+        }
+
+        return $processed;
+    }
+}

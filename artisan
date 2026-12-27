@@ -1,0 +1,16 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Larapi CLI Alias (`php artisan`)
+|--------------------------------------------------------------------------
+|
+| Thin forwarding alias delegating directly to the canonical CLI entrypoint
+| at `bin/larapi`.
+|
+*/
+
+require __DIR__ . '/bin/larapi';

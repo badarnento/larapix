@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Larapi\Extensions\Scheduler;
+
+use Larapi\Core\Application\RuntimeMode;
+use Larapi\Core\Extension\AbstractExtension;
+use Larapi\Core\Extension\ExtensionContext;
+
+/**
+ * Console/Scheduler-only extension. Never initializes during HTTP requests.
+ */
+final class SchedulerExtension extends AbstractExtension
+{
+    public function name(): string
+    {
+        return 'scheduler';
+    }
+
+    public function supportedRuntimes(): array
+    {
+        return [
+            RuntimeMode::Console,
+            RuntimeMode::Scheduler,
+        ];
+    }
+
+    public function providedServices(): array
+    {
+        return [
+            SchedulerInterface::class,
+        ];
+    }
+
+    public function register(ExtensionContext $context): void
+    {
+        $context->container()->singleton(
+            SchedulerInterface::class,
+            static fn(): SchedulerInterface => new ScheduleRegistry(),
+        );
+    }
+}

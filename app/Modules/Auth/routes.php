@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Modules\Auth\Http\AuthController;
+use Larapi\Core\Http\Router;
+
+return static function (Router $router): void {
+    $router->prefix('api/v1/auth')->name('api.v1.auth.')->group(static function (Router $router): void {
+        $router->post('/login', [AuthController::class, 'login'])
+            ->middleware(['throttle:10,60'])
+            ->name('login');
+
+        $router->post('/send-otp', [AuthController::class, 'sendOtp'])
+            ->middleware(['throttle:10,60'])
+            ->name('send-otp');
+
+        $router->post('/verify-otp', [AuthController::class, 'verifyOtp'])
+            ->middleware(['throttle:10,60'])
+            ->name('verify-otp');
+
+        $router->post('/refresh', [AuthController::class, 'refresh'])
+            ->middleware(['throttle:20,60'])
+            ->name('refresh');
+
+        $router->post('/logout', [AuthController::class, 'logout'])
+            ->middleware(['throttle:20,60'])
+            ->name('logout');
+
+        $router->middleware(['auth'])->group(static function (Router $router): void {
+            $router->get('/me', [AuthController::class, 'me'])->name('me');
+            $router->post('/logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
+            $router->post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
+
+            $router->middleware(['permission:roles.manage'])->group(static function (Router $router): void {
+                $router->get('/roles', [AuthController::class, 'roles'])->name('roles.index');
+                $router->put('/users/{id}/roles', [AuthController::class, 'syncUserRoles'])->name('users.roles.sync');
+            });
+        });
+    });
+};

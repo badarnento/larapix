@@ -1,0 +1,14 @@
+parameters:
+    level: 8
+    phpVersion: 80300
+    tmpDir: .phpstan.cache
+    paths:
+        - app
+        - core
+        - extensions
+        - bootstrap
+        - config
+        - database
+        - routes
+        - public
+    reportUnmatchedIgnoredErrors: true

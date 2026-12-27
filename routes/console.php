@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Modules\Auth\CreateAdminCommand;
+use App\Modules\Auth\RefreshTokens\PruneRefreshTokensCommand;
+use Larapi\Core\Application\Application;
+use Larapi\Core\Console\ConsoleKernel;
+
+/*
+|--------------------------------------------------------------------------
+| Console Commands & Scheduled Tasks
+|--------------------------------------------------------------------------
+|
+| Register module or application Symfony Console commands on $console, or
+| schedule recurring tasks when the optional Scheduler extension is enabled.
+|
+*/
+
+return static function (ConsoleKernel $console, Application $app): void {
+    $console->addCommand(new CreateAdminCommand($app->container()));
+    $console->addCommand(new PruneRefreshTokensCommand($app->container()));
+};

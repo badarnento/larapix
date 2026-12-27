@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\User;
+
+use App\Modules\Auth\RbacRepositoryInterface;
+use App\Modules\Auth\UserCredentialsProviderInterface;
+use Larapi\Core\Application\ServiceProvider;
+use Larapi\Core\Contracts\ConfigInterface;
+use Larapi\Core\Contracts\ContainerInterface;
+use Larapi\Core\Contracts\PasswordHasherInterface;
+use Larapi\Core\Database\DatabaseManager;
+
+final class UserServiceProvider extends ServiceProvider
+{
+    public function register(ContainerInterface $container): void
+    {
+        $container->singleton(EloquentUserRepository::class, static function () use ($container): EloquentUserRepository {
+            return new EloquentUserRepository(
+                $container->make(DatabaseManager::class),
+            );
+        });
+
+        $container->singleton(UserRepositoryInterface::class, static function () use ($container): UserRepositoryInterface {
+            return $container->make(EloquentUserRepository::class);
+        });
+
+        $container->singleton(
+            UserCredentialsProviderInterface::class,
+            static function () use ($container): UserCredentialsProviderInterface {
+                return $container->make(EloquentUserRepository::class);
+            },
+        );
+
+        $container->bind(UserService::class, static function () use ($container): UserService {
+            $config = $container->make(ConfigInterface::class);
+
+            return new UserService(
+                users: $container->make(UserRepositoryInterface::class),
+                hasher: $container->make(PasswordHasherInterface::class),
+                rbac: $container->has(RbacRepositoryInterface::class)
+                    ? $container->make(RbacRepositoryInterface::class)
+                    : null,
+                defaultRole: $config->string('auth.rbac.default_role', 'user'),
+            );
+        });
+    }
+}

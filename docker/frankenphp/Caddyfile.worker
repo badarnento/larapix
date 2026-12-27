@@ -1,0 +1,27 @@
+{
+    admin off
+    frankenphp {
+        worker /app/public/worker.php {$FRANKENPHP_WORKERS:4}
+    }
+}
+
+:8080 {
+    root * /app/public
+    encode zstd br gzip
+
+    @blocked path /.env* /.git* /composer.* /storage/* /config/* /core/* /app/*
+    respond @blocked 404
+
+    php_server {
+        index worker.php
+        try_files {path} worker.php
+    }
+
+    header {
+        -Server
+        -X-Powered-By
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+}

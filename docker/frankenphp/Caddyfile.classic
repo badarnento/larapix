@@ -1,0 +1,22 @@
+{
+    admin off
+    frankenphp
+}
+
+:8080 {
+    root * /app/public
+    encode zstd br gzip
+
+    @blocked path /.env* /.git* /composer.* /storage/* /config/* /core/* /app/*
+    respond @blocked 404
+
+    php_server
+
+    header {
+        -Server
+        -X-Powered-By
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+}
