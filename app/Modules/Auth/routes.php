@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 use App\Modules\Auth\Http\AuthController;
+use App\Modules\Auth\Http\CookieIssuanceOriginMiddleware;
 use App\Modules\Auth\Http\RefreshCookieOriginMiddleware;
 use Larapix\Core\Http\Router;
 
 return static function (Router $router): void {
     $router->prefix('api/v1/auth')->name('api.v1.auth.')->group(static function (Router $router): void {
         $router->post('/login', [AuthController::class, 'login'])
-            ->middleware(['throttle:10,60,email'])
+            ->middleware([CookieIssuanceOriginMiddleware::class, 'throttle:10,60,email'])
             ->name('login');
 
         $router->post('/send-otp', [AuthController::class, 'sendOtp'])
@@ -17,7 +18,7 @@ return static function (Router $router): void {
             ->name('send-otp');
 
         $router->post('/verify-otp', [AuthController::class, 'verifyOtp'])
-            ->middleware(['throttle:10,60,email'])
+            ->middleware([CookieIssuanceOriginMiddleware::class, 'throttle:10,60,email'])
             ->name('verify-otp');
 
         $router->post('/refresh', [AuthController::class, 'refresh'])

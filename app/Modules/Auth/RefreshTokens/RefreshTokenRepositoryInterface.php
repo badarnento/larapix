@@ -6,6 +6,12 @@ namespace App\Modules\Auth\RefreshTokens;
 
 interface RefreshTokenRepositoryInterface
 {
+    /**
+     * Acquires a transaction-scoped per-user lock to serialize session issuance
+     * against concurrent password changes, role updates, and account deactivation.
+     */
+    public function lockUser(int|string $userId): void;
+
     public function create(
         int|string $userId,
         string $sessionId,

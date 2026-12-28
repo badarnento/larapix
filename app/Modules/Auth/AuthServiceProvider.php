@@ -71,9 +71,15 @@ final class AuthServiceProvider extends ServiceProvider
 
         $container->singleton(
             RefreshTokenRepositoryInterface::class,
-            static fn(): RefreshTokenRepositoryInterface => new DatabaseRefreshTokenRepository(
-                $container->make(DatabaseManager::class),
-            ),
+            static function () use ($container): RefreshTokenRepositoryInterface {
+                $config = $container->make(ConfigInterface::class);
+                $isStrictEnv = ! Env::isDevelopmentEnvironment($config->string('app.env', 'production'));
+
+                return new DatabaseRefreshTokenRepository(
+                    database: $container->make(DatabaseManager::class),
+                    requireAbsoluteExpiry: $isStrictEnv,
+                );
+            },
         );
 
         $container->singleton(
@@ -128,6 +134,7 @@ final class AuthServiceProvider extends ServiceProvider
 
         $container->singleton(RefreshTokenService::class, static function () use ($container): RefreshTokenService {
             $config = $container->make(ConfigInterface::class);
+            $isStrictEnv = ! Env::isDevelopmentEnvironment($config->string('app.env', 'production'));
 
             return new RefreshTokenService(
                 refreshTokens: $container->make(RefreshTokenRepositoryInterface::class),
@@ -140,6 +147,7 @@ final class AuthServiceProvider extends ServiceProvider
                 reuseGraceSeconds: $config->int('auth.refresh_token.reuse_grace_seconds', 0),
                 maxLifetimeSeconds: $config->int('auth.refresh_token.max_lifetime', 2592000),
                 otps: $container->make(OtpRepositoryInterface::class),
+                requireAbsoluteExpiry: $isStrictEnv,
             );
         });
 
@@ -154,6 +162,9 @@ final class AuthServiceProvider extends ServiceProvider
                 otp: $container->make(OtpService::class),
                 turnstile: $container->make(TurnstileVerifierInterface::class),
                 turnstileEnabled: $config->bool('auth.turnstile.enabled', false),
+                transactions: $container->has(TransactionManagerInterface::class)
+                    ? $container->make(TransactionManagerInterface::class)
+                    : null,
             );
         });
 
@@ -227,15 +238,33 @@ final class AuthServiceProvider extends ServiceProvider
             );
         }
 
-        if ($isStrictEnv && $config->int('auth.refresh_token.max_lifetime', 2592000) <= 0) {
+        $maxLifetime = $config->int('auth.refresh_token.max_lifetime', 2592000);
+
+        if ($isStrictEnv && $maxLifetime < RefreshTokenService::MIN_ABSOLUTE_LIFETIME_SECONDS) {
+            throw new ConfigurationException(sprintf(
+                'AUTH_REFRESH_MAX_LIFETIME must be at least %d seconds outside local/testing environments.',
+                RefreshTokenService::MIN_ABSOLUTE_LIFETIME_SECONDS,
+            ));
+        }
+
+        if (! $isStrictEnv && ($maxLifetime < 0 || ($maxLifetime > 0 && $maxLifetime < RefreshTokenService::MIN_ABSOLUTE_LIFETIME_SECONDS))) {
+            throw new ConfigurationException(sprintf(
+                'AUTH_REFRESH_MAX_LIFETIME must be 0 (disabled in local/testing only) or at least %d seconds.',
+                RefreshTokenService::MIN_ABSOLUTE_LIFETIME_SECONDS,
+            ));
+        }
+
+        $reuseGraceSeconds = $config->int('auth.refresh_token.reuse_grace_seconds', 0);
+
+        if ($reuseGraceSeconds < 0) {
             throw new ConfigurationException(
-                'AUTH_REFRESH_MAX_LIFETIME must be a positive number of seconds outside local/testing environments.',
+                'AUTH_REFRESH_REUSE_GRACE_SECONDS must be a non-negative integer.',
             );
         }
 
-        if ($isStrictEnv && $config->int('auth.refresh_token.reuse_grace_seconds', 0) > 10) {
+        if ($isStrictEnv && $reuseGraceSeconds !== 0) {
             throw new ConfigurationException(
-                'AUTH_REFRESH_REUSE_GRACE_SECONDS must not exceed 10 seconds outside local/testing environments (0 recommended per RFC 9700).',
+                'AUTH_REFRESH_REUSE_GRACE_SECONDS must be 0 outside local/testing environments; use client-side single-flight refresh instead of a non-revoking replay grace period.',
             );
         }
 

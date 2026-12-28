@@ -90,7 +90,7 @@ it('produces identical HTTP behavior across Built-in, FrankenPHP Worker, and PHP
                 [],
                 [],
                 [],
-                ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+                ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_ORIGIN' => 'http://127.0.0.1:8400'],
                 json_encode(['email' => 'bad'], JSON_THROW_ON_ERROR),
             );
             $loginRes = $runtime->handleOnce($loginReq);

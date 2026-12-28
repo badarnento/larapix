@@ -72,7 +72,7 @@ larapix/
 │   └── Services/                 # CacheManager, CacheRateLimiterStore, LoggerFactory, Security adapters
 ├── database/
 │   ├── migrations/               # Driver-aware per-schema migrations
-│   └── seeders/                  # Idempotent RBAC & admin seeder
+│   └── seeders/                  # Idempotent RBAC roles & permissions seeder (no hardcoded admin credentials)
 ├── docker/                       # Unified multi-target Dockerfile + frankenphp/, nginx/, php-fpm/ (+ preload.php)
 ├── docs/                         # Architecture, runtime, security, deployment, and developer guides
 ├── extensions/                   # 4 flat OFF-by-default backend extensions (no nested Contracts/)
@@ -164,6 +164,6 @@ Run `php artisan cache:clear` to remove all compiled caches and file-cache artif
 
 The application, configuration, route definitions and singleton bindings live for the worker boot. RequestContext is a shared object whose identity, request ID and attributes are reinitialized and reset for every request. Scoped instances, matched route parameters, the controller and request bindings are released at termination. DB connections are reused and Larapix rolls back transactions opened through Illuminate on each resolved connection.
 
-Eloquent maintains the resolver installed by Capsule and model boot caches in static properties. Symfony's trusted proxy list is process state set from configuration on each request, including the empty-list case. PHP timezone and environment configuration also apply across requests. Run one application configuration per worker and recycle on deployment. Custom code must avoid storing user or tenant data in static properties, config, connection session settings or long-lived singletons.
+Eloquent maintains the resolver installed by Capsule and model boot caches in static properties. Symfony's trusted proxy list is process state initialized once during HTTP bootstrap (`TrustedProxiesMiddleware::configureFromConfig()`, rejecting `*` and `REMOTE_ADDR` outside `local`/`testing`) and is never reset per request. PHP timezone and environment configuration also apply across requests. Run one application configuration per worker and recycle on deployment. Custom code must avoid storing user or tenant data in static properties, config, connection session settings or long-lived singletons.
 
 Dotenv reads process-only environment values when checking precedence and writes file values only to the PHP environment arrays. Firebase JWT operations temporarily change library clock/leeway settings and restore them in `finally`. These contracts assume sequential requests within a worker.

@@ -326,7 +326,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
     expect($missing['status'])->toBe(404);
 });
 
-it('rotates refresh cookies in-place, enforces opt-in 30s reuse grace window, evicts oldest session beyond AUTH_MAX_SESSIONS=2, and supports expired-Bearer logout', function (): void {
+it('rotates refresh cookies in-place, honors local/testing opt-in reuse grace window, evicts oldest session beyond AUTH_MAX_SESSIONS=2, and supports expired-Bearer logout', function (): void {
     $app = bootAuthUserHttpApp(['refresh_token.reuse_grace_seconds' => 30]);
     $app->container()->make(SeederRunner::class)->run(DatabaseSeeder::class);
     provisionTestAdmin($app);
@@ -750,7 +750,7 @@ it('requires a trusted origin before changing a cookie session', function (strin
     $app->config()->set('http.cors.supports_credentials', true);
     provisionTestAdmin($app);
     $kernel = $app->container()->make(HttpKernel::class);
-    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!']);
+    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!'], originHeaders: ['HTTP_ORIGIN' => 'https://api.example.test']);
     $cookie = $login['cookies']['larapix_rt'];
     expect($cookie->isSecure())->toBeTrue()->and($cookie->isHttpOnly())->toBeTrue()->and($cookie->getSameSite())->toBe($sameSite);
     $jar = ['larapix_rt' => $cookie->getValue()];
@@ -777,7 +777,7 @@ it('normalizes Origin and CORS allowlist casing while still rejecting malformed 
     provisionTestAdmin($app);
     $kernel = $app->container()->make(HttpKernel::class);
 
-    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!']);
+    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!'], originHeaders: ['HTTP_ORIGIN' => 'https://api.example.test']);
     $jar = ['larapix_rt' => $login['cookies']['larapix_rt']->getValue()];
 
     // Malformed Origin with trailing slash must still fail closed

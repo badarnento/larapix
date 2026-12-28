@@ -132,7 +132,8 @@ RUN set -eux; \
     useradd -u 1000 -g larapix -m -s /bin/sh larapix; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
     mkdir -p /run/php-fpm /app/storage/logs /app/storage/app /app/storage/cache /app/storage/framework/cache; \
-    chown -R larapix:larapix /run/php-fpm /app/storage
+    chown -R larapix:larapix /run/php-fpm /app/storage; \
+    chmod 0750 /run/php-fpm
 
 COPY --from=fpm-ext-builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=fpm-ext-builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
@@ -171,7 +172,7 @@ RUN set -eux; \
     sed -i 's|^pid\s\+.*;|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf; \
     mkdir -p /var/cache/nginx /run/php-fpm; \
     chown -R nginx:nginx /var/cache/nginx; \
-    chown root:larapix /run/php-fpm; \
+    chown 1000:1000 /run/php-fpm; \
     chmod 0750 /run/php-fpm
 
 USER nginx

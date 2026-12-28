@@ -17,7 +17,30 @@ final class AuthSessionInvalidator implements UserSessionInvalidatorInterface
 
     public function invalidateUser(int|string $userId, ?string $email = null): int
     {
+        $this->refreshTokens->lockUser($userId);
         $revoked = $this->refreshTokens->revokeAllForUser($userId);
+        $this->invalidatePendingOtps($userId, $email);
+
+        return $revoked;
+    }
+
+    public function invalidateUsers(array $userIds): int
+    {
+        $uniqueIds = array_values(array_unique($userIds, SORT_REGULAR));
+        usort($uniqueIds, static fn(int|string $a, int|string $b): int => strcmp((string) $a, (string) $b));
+
+        $total = 0;
+
+        foreach ($uniqueIds as $userId) {
+            $total += $this->invalidateUser($userId);
+        }
+
+        return $total;
+    }
+
+    public function invalidatePendingOtps(int|string $userId, ?string $email = null): void
+    {
+        $this->otps->deleteByUserId($userId);
 
         $resolvedEmail = $email;
 
@@ -28,18 +51,5 @@ final class AuthSessionInvalidator implements UserSessionInvalidatorInterface
         if ($resolvedEmail !== null && trim($resolvedEmail) !== '') {
             $this->otps->deleteByEmailHash(hash('sha256', strtolower(trim($resolvedEmail))));
         }
-
-        return $revoked;
-    }
-
-    public function invalidateUsers(array $userIds): int
-    {
-        $total = 0;
-
-        foreach (array_values(array_unique($userIds, SORT_REGULAR)) as $userId) {
-            $total += $this->invalidateUser($userId);
-        }
-
-        return $total;
     }
 }

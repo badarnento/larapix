@@ -69,7 +69,7 @@ composer test      # vendor/bin/pest
 | **Architecture** | `tests/Architecture/` | Pest Arch rules enforcing strict types, core independence, thin HTTP layers, cross-module isolation, and extension driver boundaries |
 | **Runtime** | `tests/Runtime/` | Multi-runtime equivalence across Built-in, FrankenPHP Worker, and PHP-FPM, plus worker recycling, scoped reset, and `public/worker.php` exit code propagation |
 
-> **SQLite Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`). Hosts without `ext-pdo_sqlite` automatically skip the 3 direct SQLite PDO integration tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. The Redis integration test also requires `ext-redis`.
+> **SQLite & Redis Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`) and `RATE_LIMIT_STORE=memory`. Hosts without `ext-pdo_sqlite` automatically skip the 3 direct SQLite PDO integration tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. The live Redis integration test runs when `ext-redis` is loaded and `LARAPIX_TEST_REDIS=1` is set against a running Redis server.
 
 ---
 
@@ -77,5 +77,5 @@ composer test      # vendor/bin/pest
 
 Every push and pull request runs 3 GitHub Actions jobs:
 1. **`qa`**: PHP `8.3` & `8.4` matrix (`pdo_sqlite`, `pdo_pgsql`) executing `composer qa` and verifying the opt-in SQLite setup workflow (`composer setup`, `migrate`, `db:seed`).
-2. **`postgres-migrations`**: Live `postgres:17-alpine` service executing `migrate`, `migrate:status`, `db:seed`, `auth:create-admin`, `auth:prune-tokens --days=0`, and `migrate:rollback` (verifying external tables survive rollback).
-3. **`docker-build`**: Validates development and production Compose settings across the four profiles (including fail-closed `CORS_ALLOWED_ORIGINS` and required secrets), builds all 3 `docker/Dockerfile` targets (`frankenphp`, `php-fpm`, `nginx`), and runs a FrankenPHP Worker + PostgreSQL readiness smoke test verifying `/app/public/worker.php` startup and zero container restarts.
+2. **`postgres-migrations`** (`Integration (PostgreSQL & Redis)`): Live `postgres:17-alpine` + authenticated `redis:7-alpine` executing live Redis client/Lua rate-limiter integration tests, `migrate`, `migrate:status`, `db:seed`, `auth:create-admin`, `auth:prune-tokens --days=0`, and `migrate:rollback` (verifying external tables survive rollback).
+3. **`docker-build`**: Validates base and production Compose security invariants (fail-closed `CORS_ALLOWED_ORIGINS`, required secrets, Redis empty-password startup refusal, network isolation), builds all 3 `docker/Dockerfile` targets (`frankenphp`, `php-fpm`, `nginx`), runs a FrankenPHP Worker + PostgreSQL readiness smoke test (`/app/public/worker.php`, `/index.php` `404`, zero restarts), and runs a fresh-volume PHP-FPM + Nginx Unix-socket + PostgreSQL cold-start smoke test (zero port `9000` listeners, `660` socket, `200 /api/v1/health/ready`, `404 /worker.php`, `404 /.env`).

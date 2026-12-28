@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Larapix\Extensions\Redis;
 
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Env;
 use Larapix\Core\Contracts\RateLimiterStoreInterface;
 use Larapix\Core\Extension\AbstractExtension;
 use Larapix\Core\Extension\ExtensionContext;
@@ -47,6 +49,18 @@ final class RedisExtension extends AbstractExtension
                 static fn(): RateLimiterStoreInterface => new RedisRateLimiterStore(
                     $context->container()->make(RedisClientInterface::class),
                 ),
+            );
+        }
+    }
+
+    public function boot(ExtensionContext $context): void
+    {
+        $isStrictEnv = ! Env::isDevelopmentEnvironment($context->config()->string('app.env', 'production'));
+        $password = $context->option('password');
+
+        if ($isStrictEnv && (! is_string($password) || trim($password) === '')) {
+            throw new ConfigurationException(
+                'REDIS_PASSWORD must be configured outside local/testing environments when FEATURE_REDIS=true.',
             );
         }
     }

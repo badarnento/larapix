@@ -7,7 +7,9 @@ namespace App\Modules\Auth;
 use App\Modules\Auth\Otp\OtpService;
 use App\Modules\Auth\Otp\TurnstileVerifierInterface;
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
+use Closure;
 use Larapix\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\TransactionManagerInterface;
 
 final class LoginService
 {
@@ -26,6 +28,7 @@ final class LoginService
         private readonly OtpService $otp,
         private readonly TurnstileVerifierInterface $turnstile,
         private readonly bool $turnstileEnabled = false,
+        private readonly ?TransactionManagerInterface $transactions = null,
     ) {}
 
     /**
@@ -49,7 +52,7 @@ final class LoginService
         $credentials = $this->authenticateCredentials($email, $password);
 
         if ($this->otp->isEnabled()) {
-            return $this->otp->issue($credentials->email, $credentials->name);
+            return $this->otp->issue($credentials->email, $credentials->name, $credentials->id);
         }
 
         return $this->issueSessionFor($credentials, $ipAddress, $userAgent);
@@ -76,7 +79,7 @@ final class LoginService
 
         $credentials = $this->authenticateCredentials($email, $password);
 
-        return $this->otp->issue($credentials->email, $credentials->name);
+        return $this->otp->issue($credentials->email, $credentials->name, $credentials->id);
     }
 
     /**
@@ -94,15 +97,20 @@ final class LoginService
             $this->turnstile->verify($turnstileToken, $ipAddress);
         }
 
-        $this->otp->verifyAndConsume($email, $otp);
+        $record = $this->otp->verifyAndConsume($email, $otp);
+        $normalizedEmail = strtolower(trim($email));
+        $credentials = $this->credentialsProvider->findCredentialsByEmail($normalizedEmail);
 
-        $credentials = $this->credentialsProvider->findCredentialsByEmail(strtolower(trim($email)));
-
-        if ($credentials === null || ! $credentials->isActive) {
+        if (
+            $credentials === null
+            || ! $credentials->isActive
+            || $record->userId === null
+            || (string) $credentials->id !== (string) $record->userId
+        ) {
             throw Otp\OtpException::invalidOrExpired();
         }
 
-        return $this->issueSessionFor($credentials, $ipAddress, $userAgent);
+        return $this->issueSessionFor($credentials, $ipAddress, $userAgent, verifyPasswordHash: false);
     }
 
     private function authenticateCredentials(string $email, string $password): UserCredentials
@@ -130,22 +138,54 @@ final class LoginService
     }
 
     private function issueSessionFor(
-        UserCredentials $credentials,
+        UserCredentials $verifiedCredentials,
         ?string $ipAddress,
         ?string $userAgent,
+        bool $verifyPasswordHash = true,
     ): IssuedToken {
-        $identity = new AuthIdentity(
-            id: $credentials->id,
-            email: $credentials->email,
-            name: $credentials->name,
-            roles: $this->rbac->getRolesForUser($credentials->id),
-            permissions: $this->rbac->getPermissionsForUser($credentials->id),
-        );
+        return $this->inTransaction(function () use ($verifiedCredentials, $ipAddress, $userAgent, $verifyPasswordHash): IssuedToken {
+            // Serialize against concurrent password changes, role updates, and account deactivation
+            $this->refreshTokens->lockUser($verifiedCredentials->id);
 
-        return $this->refreshTokens->createSession(
-            identity: $identity,
-            ipAddress: $ipAddress,
-            userAgent: $userAgent,
-        );
+            $fresh = $this->credentialsProvider->findCredentialsById($verifiedCredentials->id);
+
+            if (
+                $fresh === null
+                || ! $fresh->isActive
+                || $fresh->email !== $verifiedCredentials->email
+                || ($verifyPasswordHash && ! hash_equals($verifiedCredentials->passwordHash, $fresh->passwordHash))
+            ) {
+                throw InvalidCredentialsException::invalid();
+            }
+
+            $identity = new AuthIdentity(
+                id: $fresh->id,
+                email: $fresh->email,
+                name: $fresh->name,
+                roles: $this->rbac->getRolesForUser($fresh->id),
+                permissions: $this->rbac->getPermissionsForUser($fresh->id),
+            );
+
+            return $this->refreshTokens->createSession(
+                identity: $identity,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent,
+            );
+        });
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    private function inTransaction(Closure $callback): mixed
+    {
+        if ($this->transactions !== null) {
+            return $this->transactions->runInTransaction($callback);
+        }
+
+        return $callback();
     }
 }

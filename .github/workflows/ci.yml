@@ -50,7 +50,7 @@ jobs:
           test -s database/database.sqlite
 
   postgres-migrations:
-    name: PostgreSQL Per-Schema Migrations & Seed
+    name: Integration (PostgreSQL & Redis)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -78,6 +78,10 @@ jobs:
       DB_PASSWORD: secret
       DB_SCHEMAS_ENABLED: true
       JWT_SECRET: ci-test-jwt-secret-key-at-least-32-characters-long
+      LARAPIX_TEST_REDIS: "1"
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ci-redis-secret
 
     steps:
       - name: Checkout
@@ -87,11 +91,23 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_pgsql, tokenizer, xml
+          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_pgsql, redis, tokenizer, xml
           coverage: none
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Run live authenticated Redis client & Lua rate limiter integration tests
+        run: |
+          cid="$(docker run -d --rm -p 127.0.0.1:6379:6379 redis:7-alpine redis-server --requirepass ci-redis-secret)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            if docker exec "$cid" redis-cli -a ci-redis-secret ping 2>/dev/null | grep -q PONG; then
+              break
+            fi
+            sleep 0.5
+          done
+          vendor/bin/pest tests/Integration/ExtensionsIntegrationTest.php
 
       - name: Migrate, seed, provision admin, verify rollback preserves external tables
         run: |
@@ -123,14 +139,23 @@ jobs:
       - name: Validate Docker Compose profiles
         run: docker compose --profile frankenphp --profile fpm --profile postgres --profile redis config --quiet
 
-      - name: Verify production settings and required secrets
+      - name: Verify base and production Compose security invariants
         shell: bash
         run: |
-          production=(docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.production.yml --profile frankenphp --profile fpm --profile postgres --profile redis)
-          if "${production[@]}" config --quiet 2>/dev/null; then exit 1; fi
+          # Base Compose must remain fail-closed for CORS (never default to '*')
+          APP_ENV=production docker compose --env-file /dev/null --profile frankenphp --profile fpm config --format json | jq -e '
+            (.services.frankenphp.environment.CORS_ALLOWED_ORIGINS == "") and
+            (.services["php-fpm"].environment.CORS_ALLOWED_ORIGINS == "")' >/dev/null
+
+          # Production override must reject missing required secrets
+          production=(docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.production.yml)
+          if "${production[@]}" --profile frankenphp --profile fpm --profile postgres --profile redis config --quiet 2>/dev/null; then exit 1; fi
+
           export APP_URL=https://api.example.test APP_KEY="base64:$(openssl rand -base64 32)" JWT_SECRET="$(openssl rand -hex 32)" DB_PASSWORD="$(openssl rand -hex 24)"
-          "${production[@]}" config --format json | jq -e '
-            (.services.postgres.ports == null) and (.services.redis.ports == null) and
+
+          # Non-Redis production stack succeeds without REDIS_PASSWORD
+          "${production[@]}" --profile frankenphp --profile fpm --profile postgres config --format json | jq -e '
+            (.services.postgres.ports == null) and
             (.networks.data.internal == true) and
             (.services.frankenphp.environment.APP_ENV == "production") and
             (.services.frankenphp.environment.CORS_ALLOWED_ORIGINS == "") and
@@ -139,16 +164,34 @@ jobs:
             (.services["php-fpm"].networks | has("default") | not) and
             (.services.nginx.networks | has("data") | not)' >/dev/null
 
+          # Verify Redis container refuses startup when REDIS_PASSWORD is empty
+          if docker run --rm -e REDIS_PASSWORD="" redis:7-alpine sh -ec 'exec redis-server --requirepass "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"' >/dev/null 2>&1; then
+            exit 1
+          fi
+
+          # Verify production Compose renders matching non-empty REDIS_PASSWORD when provided for --profile redis
+          if "${production[@]}" --profile frankenphp --profile fpm --profile postgres --profile redis config --format json | jq -e '(.services.redis.environment.REDIS_PASSWORD | length) > 0' >/dev/null; then
+            exit 1
+          fi
+
+          export REDIS_PASSWORD="$(openssl rand -hex 24)"
+          "${production[@]}" --profile frankenphp --profile fpm --profile postgres --profile redis config --format json | jq -e '
+            (.services.redis.ports == null) and
+            ((.services.redis.environment.REDIS_PASSWORD | length) > 0) and
+            (.services.redis.environment.REDISCLI_AUTH == .services.redis.environment.REDIS_PASSWORD) and
+            (.services.frankenphp.environment.REDIS_PASSWORD == .services.redis.environment.REDIS_PASSWORD) and
+            (.services["php-fpm"].environment.REDIS_PASSWORD == .services.redis.environment.REDIS_PASSWORD)' >/dev/null
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build FrankenPHP, PHP-FPM, and Nginx targets
         run: |
           docker buildx build --file docker/Dockerfile --target frankenphp --tag larapix-frankenphp --load .
-          docker buildx build --file docker/Dockerfile --target php-fpm --load .
-          docker buildx build --file docker/Dockerfile --target nginx --load .
+          docker buildx build --file docker/Dockerfile --target php-fpm --tag larapix-php-fpm --load .
+          docker buildx build --file docker/Dockerfile --target nginx --tag larapix-nginx --load .
 
-      - name: Smoke test the persistent worker and PostgreSQL
+      - name: Smoke test FrankenPHP worker and PostgreSQL
         env:
           HEALTH_CHECK_DB: "true"
           FRANKENPHP_WORKERS: "1"
@@ -158,6 +201,24 @@ jobs:
           for i in {1..8}; do
             curl -fsS http://127.0.0.1:8410/api/v1/health/ready | jq -e '.data.checks.database == "ok"' >/dev/null
           done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8410/index.php)" = "404"
           docker compose --profile frankenphp logs frankenphp | grep -q '/app/public/worker.php'
           restarts="$(docker inspect -f '{{.RestartCount}}' "$(docker compose --profile frankenphp ps -q frankenphp)")"
           test "$restarts" -eq 0
+          docker compose --profile frankenphp --profile postgres down -v
+
+      - name: Smoke test PHP-FPM + Nginx over Unix socket and PostgreSQL (fresh volume cold start)
+        env:
+          HEALTH_CHECK_DB: "true"
+        run: |
+          docker compose --profile fpm --profile postgres down -v
+          docker compose --profile fpm --profile postgres up -d --no-build --wait
+          fpm_cid="$(docker compose --profile fpm ps -q php-fpm)"
+          # Verify port 9000 (hex 2328) is NOT listening (ignoring Docker embedded DNS on 127.0.0.11)
+          port9000_listeners="$(docker exec "$fpm_cid" sh -c 'awk "NR>1 && \$4==\"0A\" && \$2 ~ /:2328$/" /proc/net/tcp /proc/net/tcp6 | wc -l')"
+          test "$port9000_listeners" -eq 0
+          docker exec "$fpm_cid" sh -c 'test -S /run/php-fpm/php-fpm.sock && test "$(stat -c "%a" /run/php-fpm/php-fpm.sock)" = "660"'
+          curl -fsS http://127.0.0.1:8420/api/v1/health/ready | jq -e '.data.checks.database == "ok"' >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8420/worker.php)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8420/.env)" = "404"
+          docker compose --profile fpm --profile postgres down -v

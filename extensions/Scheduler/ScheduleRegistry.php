@@ -6,6 +6,7 @@ namespace Larapix\Extensions\Scheduler;
 
 use Closure;
 use DateTimeImmutable;
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Cache\LockProvider;
 use Larapix\Core\Contracts\ContainerInterface;
 use Larapix\Core\Http\ResettableRegistry;
@@ -99,6 +100,15 @@ final class ScheduleRegistry implements SchedulerInterface
 
             $store = $this->cache->store()->getStore();
 
+            if ($store instanceof ArrayStore) {
+                $this->logger?->error('Scheduled task skipped: ArrayStore is process-local and cannot enforce cross-process withoutOverlapping locks.', [
+                    'task' => $task->name,
+                    'store' => $store::class,
+                ]);
+
+                return false;
+            }
+
             if (! $store instanceof LockProvider) {
                 $this->logger?->error('Scheduled task skipped: configured cache store does not support atomic locks.', [
                     'task' => $task->name,
@@ -114,6 +124,8 @@ final class ScheduleRegistry implements SchedulerInterface
                 return false;
             }
         }
+
+        $resetFailure = null;
 
         try {
             $task->run();
@@ -131,7 +143,8 @@ final class ScheduleRegistry implements SchedulerInterface
             try {
                 $this->resettables?->resetAll();
             } catch (Throwable $resetException) {
-                $this->logger?->error('Scheduled task state reset failed', [
+                $resetFailure = $resetException;
+                $this->logger?->error('Scheduled task state reset failed; aborting remaining batch.', [
                     'task' => $task->name,
                     'exception' => $resetException::class,
                     'error' => $resetException->getMessage(),
@@ -139,6 +152,10 @@ final class ScheduleRegistry implements SchedulerInterface
             } finally {
                 $this->container?->forgetScopedInstances();
                 $lock?->release();
+            }
+
+            if ($resetFailure !== null) {
+                throw $resetFailure;
             }
         }
     }

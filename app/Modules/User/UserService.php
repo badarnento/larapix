@@ -85,6 +85,7 @@ final class UserService
             }
 
             $normalizedEmail = $email !== null ? strtolower(trim($email)) : null;
+            $previousEmail = $normalizedEmail !== null ? $this->users->findById($id)?->email : null;
 
             $updated = $this->users->update(
                 id: $id,
@@ -101,6 +102,10 @@ final class UserService
                 $this->sessionInvalidator?->invalidateUser($updated->id, $updated->email);
             }
 
+            if ($previousEmail !== null && $previousEmail !== $updated->email) {
+                $this->sessionInvalidator?->invalidatePendingOtps($updated->id, $previousEmail);
+            }
+
             return $updated;
         });
     }
@@ -108,13 +113,15 @@ final class UserService
     public function delete(int $id, int|string|null $actorUserId = null): void
     {
         $this->inTransaction(function () use ($id, $actorUserId): void {
+            // Acquire privilege-mutation lock FIRST so InnoDB REPEATABLE READ establishes
+            // its snapshot only after waiting for any concurrent admin mutation.
+            $this->guardAgainstAdminLockout($id, $actorUserId, 'delete');
+
             $existing = $this->users->findById($id);
 
             if ($existing === null) {
                 throw UserNotFoundException::forId($id);
             }
-
-            $this->guardAgainstAdminLockout($id, $actorUserId, 'delete');
 
             $this->sessionInvalidator?->invalidateUser($existing->id, $existing->email);
 

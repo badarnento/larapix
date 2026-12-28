@@ -40,7 +40,10 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
 
     public function __construct(
         private readonly ?UserCredentialsProviderInterface $users = null,
+        private readonly bool $requireAbsoluteExpiry = false,
     ) {}
+
+    public function lockUser(int|string $userId): void {}
 
     public function create(
         int|string $userId,
@@ -162,6 +165,10 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $row) {
+            if ($this->requireAbsoluteExpiry && $row['absolute_expires_at'] === null) {
+                continue;
+            }
+
             $effectiveExpiry = $row['absolute_expires_at'] !== null
                 ? min($row['expires_at'], $row['absolute_expires_at'])
                 : $row['expires_at'];
@@ -200,6 +207,10 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $id => $row) {
+            if ($this->requireAbsoluteExpiry && $row['absolute_expires_at'] === null) {
+                continue;
+            }
+
             $effectiveCurrentExpiry = $row['absolute_expires_at'] !== null
                 ? min($row['expires_at'], $row['absolute_expires_at'])
                 : $row['expires_at'];
@@ -300,6 +311,10 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $row) {
+            if ($this->requireAbsoluteExpiry && $row['absolute_expires_at'] === null) {
+                continue;
+            }
+
             $effectiveExpiry = $row['absolute_expires_at'] !== null
                 ? min($row['expires_at'], $row['absolute_expires_at'])
                 : $row['expires_at'];
@@ -322,6 +337,10 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $oldest = null;
 
         foreach ($this->rows as $row) {
+            if ($this->requireAbsoluteExpiry && $row['absolute_expires_at'] === null) {
+                continue;
+            }
+
             $effectiveExpiry = $row['absolute_expires_at'] !== null
                 ? min($row['expires_at'], $row['absolute_expires_at'])
                 : $row['expires_at'];

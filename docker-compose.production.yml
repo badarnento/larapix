@@ -19,6 +19,9 @@ services:
     extra_hosts: !reset []
   php-fpm:
     environment: *production
+    # Isolated to internal data network by default (zero external egress).
+    # If enabling AUTH_TURNSTILE_ENABLED=true or external webhooks on FPM, also attach
+    # an explicit egress network (e.g. [default, data]) while keeping postgres/redis on [data].
     networks: [data]
     extra_hosts: !reset []
   nginx:

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larapix\Core\Services;
 
 use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Env;
 use Larapix\Core\Application\ServiceProvider;
 use Larapix\Core\Contracts\ApplicationInterface;
 use Larapix\Core\Contracts\CacheInterface;
@@ -53,13 +54,36 @@ final class CacheServiceProvider extends ServiceProvider
 
     public function boot(ApplicationInterface $app): void
     {
-        $driver = strtolower(trim($app->config()->string('http.rate_limit.store', 'cache')));
+        $config = $app->config();
+        $driver = strtolower(trim($config->string('http.rate_limit.store', 'cache')));
+        $isStrictEnv = ! Env::isDevelopmentEnvironment($config->string('app.env', 'production'));
 
         if (! in_array($driver, ['cache', 'memory', 'redis'], true)) {
             throw new ConfigurationException(sprintf(
                 'Unsupported RATE_LIMIT_STORE "%s". Supported stores: cache, memory, redis.',
                 $driver,
             ));
+        }
+
+        if ($driver === 'memory' && $isStrictEnv) {
+            throw new ConfigurationException(
+                'RATE_LIMIT_STORE=memory is process-local and cannot be used outside local/testing environments.',
+            );
+        }
+
+        if ($driver === 'cache') {
+            $storeName = $config->string('cache.default', 'file');
+            $stores = $config->array('cache.stores', []);
+            $storeConfig = is_array($stores[$storeName] ?? null) ? $stores[$storeName] : null;
+            $cacheDriver = is_array($storeConfig) && is_string($storeConfig['driver'] ?? null)
+                ? strtolower(trim($storeConfig['driver']))
+                : '';
+
+            if ($cacheDriver === 'array') {
+                throw new ConfigurationException(
+                    'RATE_LIMIT_STORE=cache cannot use the process-local "array" cache store; configure CACHE_STORE=file (single-node), RATE_LIMIT_STORE=redis (multi-replica), or RATE_LIMIT_STORE=memory (local/testing only).',
+                );
+            }
         }
 
         if ($driver === 'redis') {

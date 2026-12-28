@@ -16,4 +16,9 @@ interface UserSessionInvalidatorInterface
      * @param  list<int|string>  $userIds
      */
     public function invalidateUsers(array $userIds): int;
+
+    /**
+     * Purges pending OTP challenges bound to a user or email address (e.g. upon email change).
+     */
+    public function invalidatePendingOtps(int|string $userId, ?string $email = null): void;
 }

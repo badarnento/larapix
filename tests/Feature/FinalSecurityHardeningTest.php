@@ -401,6 +401,7 @@ it('enforces canonical route rate-limit keys, dual IP+email throttling, fail-clo
         'REMOTE_ADDR' => '198.51.100.77',
         'CONTENT_TYPE' => 'application/json',
         'HTTP_ACCEPT' => 'application/json',
+        'HTTP_ORIGIN' => 'http://127.0.0.1:8400',
     ], json_encode(['email' => '  VICTIM@larapix.test ', 'password' => 'WrongPass123!'], JSON_THROW_ON_ERROR));
     $diffIpRes = $kernel->handle($diffIpReq);
     $kernel->terminate($diffIpReq, $diffIpRes);
@@ -595,9 +596,17 @@ it('fails closed across non-local environments, enforces RFC 7518 JWT key length
     $prevStateful = getenv('AUTH_STATEFUL_ACCESS_TOKEN');
     $prevAppEnv = getenv('APP_ENV');
     $prevJwt = getenv('JWT_SECRET');
+    $prevRateStore = getenv('RATE_LIMIT_STORE');
+    $prevCacheStore = getenv('CACHE_STORE');
     putenv('APP_ENV=staging');
     $_ENV['APP_ENV'] = 'staging';
     $_SERVER['APP_ENV'] = 'staging';
+    putenv('CACHE_STORE=file');
+    $_ENV['CACHE_STORE'] = 'file';
+    $_SERVER['CACHE_STORE'] = 'file';
+    putenv('RATE_LIMIT_STORE=cache');
+    $_ENV['RATE_LIMIT_STORE'] = 'cache';
+    $_SERVER['RATE_LIMIT_STORE'] = 'cache';
     putenv('AUTH_STATEFUL_ACCESS_TOKEN=false');
     $_ENV['AUTH_STATEFUL_ACCESS_TOKEN'] = 'false';
     $_SERVER['AUTH_STATEFUL_ACCESS_TOKEN'] = 'false';
@@ -611,29 +620,21 @@ it('fails closed across non-local environments, enforces RFC 7518 JWT key length
         expect(static fn() => $stagingApp->withoutEnvLoading()->boot(RuntimeMode::Http))
             ->toThrow(LifecycleException::class, 'AUTH_STATEFUL_ACCESS_TOKEN');
     } finally {
-        if ($prevAppEnv === false) {
-            putenv('APP_ENV');
-            unset($_ENV['APP_ENV'], $_SERVER['APP_ENV']);
-        } else {
-            putenv('APP_ENV=' . $prevAppEnv);
-            $_ENV['APP_ENV'] = $prevAppEnv;
-            $_SERVER['APP_ENV'] = $prevAppEnv;
-        }
-        if ($prevStateful === false) {
-            putenv('AUTH_STATEFUL_ACCESS_TOKEN');
-            unset($_ENV['AUTH_STATEFUL_ACCESS_TOKEN'], $_SERVER['AUTH_STATEFUL_ACCESS_TOKEN']);
-        } else {
-            putenv('AUTH_STATEFUL_ACCESS_TOKEN=' . $prevStateful);
-            $_ENV['AUTH_STATEFUL_ACCESS_TOKEN'] = $prevStateful;
-            $_SERVER['AUTH_STATEFUL_ACCESS_TOKEN'] = $prevStateful;
-        }
-        if ($prevJwt === false) {
-            putenv('JWT_SECRET');
-            unset($_ENV['JWT_SECRET'], $_SERVER['JWT_SECRET']);
-        } else {
-            putenv('JWT_SECRET=' . $prevJwt);
-            $_ENV['JWT_SECRET'] = $prevJwt;
-            $_SERVER['JWT_SECRET'] = $prevJwt;
+        foreach ([
+            'APP_ENV' => $prevAppEnv,
+            'CACHE_STORE' => $prevCacheStore,
+            'RATE_LIMIT_STORE' => $prevRateStore,
+            'AUTH_STATEFUL_ACCESS_TOKEN' => $prevStateful,
+            'JWT_SECRET' => $prevJwt,
+        ] as $k => $v) {
+            if ($v === false) {
+                putenv($k);
+                unset($_ENV[$k], $_SERVER[$k]);
+            } else {
+                putenv($k . '=' . $v);
+                $_ENV[$k] = $v;
+                $_SERVER[$k] = $v;
+            }
         }
     }
 
@@ -698,6 +699,7 @@ it('hardens FormRequest, HEAD responses, 5xx redaction, PageParams overflow, Loc
     $queryCredReq = Request::create('/api/v1/auth/login?email=admin@larapix.test&password=AdminSecret123!', 'POST', [], [], [], [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_ACCEPT' => 'application/json',
+        'HTTP_ORIGIN' => 'http://127.0.0.1:8400',
     ], '{}');
     $queryCredRes = $kernel->handle($queryCredReq);
     $kernel->terminate($queryCredReq, $queryCredRes);
@@ -706,6 +708,7 @@ it('hardens FormRequest, HEAD responses, 5xx redaction, PageParams overflow, Loc
     $badJsonReq = Request::create('/api/v1/auth/login', 'POST', [], [], [], [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_ACCEPT' => 'application/json',
+        'HTTP_ORIGIN' => 'http://127.0.0.1:8400',
     ], '{not-valid-json');
     $badJsonRes = $kernel->handle($badJsonReq);
     $kernel->terminate($badJsonReq, $badJsonRes);
@@ -837,53 +840,137 @@ it('enforces strict 0s refresh replay default, accurate absolute lifetime < idle
     expect(hardeningSendJson($kernel, 'GET', '/api/v1/auth/me', [], $a1)['status'])->toBe(401);
     expect(hardeningSendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: ['larapix_rt' => $r1])['status'])->toBe(401);
 
-    // Strict env rejects AUTH_REFRESH_REUSE_GRACE_SECONDS > 10 at boot
-    $prevEnv = getenv('APP_ENV');
-    $prevGrace = getenv('AUTH_REFRESH_REUSE_GRACE_SECONDS');
-    $prevJwt = getenv('JWT_SECRET');
-    putenv('APP_ENV=staging');
-    $_ENV['APP_ENV'] = 'staging';
-    $_SERVER['APP_ENV'] = 'staging';
-    putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS=30');
-    $_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = '30';
-    $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = '30';
-    putenv('JWT_SECRET=' . str_repeat('b', 64));
-    $_ENV['JWT_SECRET'] = str_repeat('b', 64);
-    $_SERVER['JWT_SECRET'] = str_repeat('b', 64);
+    // Strict env rejects ANY non-zero AUTH_REFRESH_REUSE_GRACE_SECONDS (even 1s),
+    // rejects AUTH_REFRESH_MAX_LIFETIME < 60 at bootstrap, rejects RATE_LIMIT_STORE=memory in strict env,
+    // and rejects RATE_LIMIT_STORE=cache + CACHE_STORE=array at bootstrap.
+    $savedEnv = [];
+    foreach ([
+        'APP_ENV',
+        'CACHE_STORE',
+        'RATE_LIMIT_STORE',
+        'AUTH_REFRESH_REUSE_GRACE_SECONDS',
+        'AUTH_REFRESH_MAX_LIFETIME',
+        'JWT_SECRET',
+    ] as $envKey) {
+        $savedEnv[$envKey] = getenv($envKey);
+    }
+
+    $setEnv = static function (array $vars): void {
+        foreach ($vars as $k => $v) {
+            if ($v === null) {
+                putenv($k);
+                unset($_ENV[$k], $_SERVER[$k]);
+            } else {
+                putenv($k . '=' . $v);
+                $_ENV[$k] = $v;
+                $_SERVER[$k] = $v;
+            }
+        }
+    };
 
     try {
+        // 2a. Strict env rejects AUTH_REFRESH_REUSE_GRACE_SECONDS=1 (must be 0)
+        $setEnv([
+            'APP_ENV' => 'staging',
+            'CACHE_STORE' => 'file',
+            'RATE_LIMIT_STORE' => 'cache',
+            'AUTH_REFRESH_REUSE_GRACE_SECONDS' => '1',
+            'AUTH_REFRESH_MAX_LIFETIME' => '2592000',
+            'JWT_SECRET' => str_repeat('b', 64),
+        ]);
         /** @var Application $strictGraceApp */
         $strictGraceApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
         expect(static fn() => $strictGraceApp->withoutEnvLoading()->boot(RuntimeMode::Http))
-            ->toThrow(LifecycleException::class, 'AUTH_REFRESH_REUSE_GRACE_SECONDS');
+            ->toThrow(LifecycleException::class, 'AUTH_REFRESH_REUSE_GRACE_SECONDS must be 0');
+
+        // 2b. Bootstrap rejects AUTH_REFRESH_MAX_LIFETIME < 60 (never silently inflated)
+        $setEnv([
+            'APP_ENV' => 'staging',
+            'CACHE_STORE' => 'file',
+            'RATE_LIMIT_STORE' => 'cache',
+            'AUTH_REFRESH_REUSE_GRACE_SECONDS' => '0',
+            'AUTH_REFRESH_MAX_LIFETIME' => '30',
+            'JWT_SECRET' => str_repeat('b', 64),
+        ]);
+        /** @var Application $shortMaxLifeApp */
+        $shortMaxLifeApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        expect(static fn() => $shortMaxLifeApp->withoutEnvLoading()->boot(RuntimeMode::Http))
+            ->toThrow(LifecycleException::class, 'AUTH_REFRESH_MAX_LIFETIME must be at least 60 seconds');
+
+        // Also rejects 1..59 in testing env (never silently inflated)
+        $setEnv([
+            'APP_ENV' => 'testing',
+            'CACHE_STORE' => 'array',
+            'RATE_LIMIT_STORE' => 'memory',
+            'AUTH_REFRESH_REUSE_GRACE_SECONDS' => '0',
+            'AUTH_REFRESH_MAX_LIFETIME' => '30',
+            'JWT_SECRET' => str_repeat('b', 64),
+        ]);
+        /** @var Application $testingShortLifeApp */
+        $testingShortLifeApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        expect(static fn() => $testingShortLifeApp->withoutEnvLoading()->boot(RuntimeMode::Http))
+            ->toThrow(LifecycleException::class, 'at least 60 seconds');
+
+        // 2c. Strict env rejects RATE_LIMIT_STORE=memory
+        $setEnv([
+            'APP_ENV' => 'staging',
+            'CACHE_STORE' => 'file',
+            'RATE_LIMIT_STORE' => 'memory',
+            'AUTH_REFRESH_REUSE_GRACE_SECONDS' => '0',
+            'AUTH_REFRESH_MAX_LIFETIME' => '2592000',
+            'JWT_SECRET' => str_repeat('b', 64),
+        ]);
+        /** @var Application $memStrictApp */
+        $memStrictApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        expect(static fn() => $memStrictApp->withoutEnvLoading()->boot(RuntimeMode::Http))
+            ->toThrow(LifecycleException::class, 'RATE_LIMIT_STORE=memory');
+
+        // 2d. Any env rejects RATE_LIMIT_STORE=cache paired with process-local CACHE_STORE=array
+        $setEnv([
+            'APP_ENV' => 'testing',
+            'CACHE_STORE' => 'array',
+            'RATE_LIMIT_STORE' => 'cache',
+            'AUTH_REFRESH_REUSE_GRACE_SECONDS' => '0',
+            'AUTH_REFRESH_MAX_LIFETIME' => '2592000',
+            'JWT_SECRET' => str_repeat('b', 64),
+        ]);
+        /** @var Application $arrayCacheRateApp */
+        $arrayCacheRateApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        expect(static fn() => $arrayCacheRateApp->withoutEnvLoading()->boot(RuntimeMode::Http))
+            ->toThrow(LifecycleException::class, 'process-local "array" cache store');
     } finally {
-        if ($prevEnv === false) {
-            putenv('APP_ENV');
-            unset($_ENV['APP_ENV'], $_SERVER['APP_ENV']);
-        } else {
-            putenv('APP_ENV=' . $prevEnv);
-            $_ENV['APP_ENV'] = $prevEnv;
-            $_SERVER['APP_ENV'] = $prevEnv;
-        }
-        if ($prevGrace === false) {
-            putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS');
-            unset($_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'], $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS']);
-        } else {
-            putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS=' . $prevGrace);
-            $_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = $prevGrace;
-            $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = $prevGrace;
-        }
-        if ($prevJwt === false) {
-            putenv('JWT_SECRET');
-            unset($_ENV['JWT_SECRET'], $_SERVER['JWT_SECRET']);
-        } else {
-            putenv('JWT_SECRET=' . $prevJwt);
-            $_ENV['JWT_SECRET'] = $prevJwt;
-            $_SERVER['JWT_SECRET'] = $prevJwt;
+        foreach ($savedEnv as $k => $v) {
+            if ($v === false) {
+                putenv($k);
+                unset($_ENV[$k], $_SERVER[$k]);
+            } else {
+                putenv($k . '=' . $v);
+                $_ENV[$k] = $v;
+                $_SERVER[$k] = $v;
+            }
         }
     }
 
-    // 3. Challenge #6: CacheRateLimiterStore fails closed when LockProvider is unavailable (never silently unlocked)
+    // Direct RefreshTokenService honors exact operator-configured maxLifetimeSeconds without silent inflation
+    $directUsers = new InMemoryUserRepository();
+    $directRbac = new InMemoryRbacRepository();
+    $directRefreshRepo = new InMemoryRefreshTokenRepository($directUsers);
+    $directService = new \App\Modules\Auth\RefreshTokens\RefreshTokenService(
+        refreshTokens: $directRefreshRepo,
+        credentialsProvider: $directUsers,
+        rbac: $directRbac,
+        tokens: new FirebaseJwtTokenService(str_repeat('c', 64)),
+        logger: new NullLogger(),
+        ttlSeconds: 3600,
+        maxLifetimeSeconds: 30,
+    );
+    $nowDirect = time();
+    $issuedDirect = $directService->createSession(new \App\Modules\Auth\AuthIdentity(1, 'direct@larapix.test', 'Direct', [], []));
+    $directRec = $directRefreshRepo->findByTokenHash(hash('sha256', (string) $issuedDirect->refreshToken));
+    expect($directRec?->absoluteExpiresAt)->toBeLessThanOrEqual($nowDirect + 32)
+        ->and($directRec?->expiresAt)->toBeLessThanOrEqual($nowDirect + 32);
+
+    // 3. CacheRateLimiterStore fails closed on both non-LockProvider and process-local ArrayStore
     $nonLockCache = new class implements \Larapix\Core\Contracts\CacheInterface {
         public function get(string $key, mixed $default = null): mixed
         {
@@ -919,7 +1006,14 @@ it('enforces strict 0s refresh replay default, accurate absolute lifetime < idle
     expect(static fn() => $unlockedLimiter->hit('test-key', 60))
         ->toThrow(ConfigurationException::class, 'LockProvider');
 
-    // 4. Challenge #8: ScheduleRegistry fails closed when withoutOverlapping=true without LockProvider
+    $arrayCacheManager = new CacheManager(new ConfigRepository([
+        'cache' => ['default' => 'array', 'stores' => ['array' => ['driver' => 'array']]],
+    ]), dirname(__DIR__, 2));
+    $arrayLimiter = new CacheRateLimiterStore($arrayCacheManager);
+    expect(static fn() => $arrayLimiter->hit('test-key', 60))
+        ->toThrow(ConfigurationException::class, 'ArrayStore is process-local');
+
+    // 4. ScheduleRegistry fails closed on missing cache AND on process-local ArrayStore
     $ranWithoutLock = false;
     $noCacheScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry());
     $noCacheScheduler->call('exclusive-job', '* * * * *', static function () use (&$ranWithoutLock): void {
@@ -928,28 +1022,60 @@ it('enforces strict 0s refresh replay default, accurate absolute lifetime < idle
     expect($noCacheScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
         ->and($ranWithoutLock)->toBeFalse();
 
-    // With a LockProvider-backed CacheManager, withoutOverlapping executes when free and skips when locked
-    $lockCache = new CacheManager(new ConfigRepository([
-        'cache' => ['default' => 'array', 'stores' => ['array' => ['driver' => 'array']]],
-    ]), dirname(__DIR__, 2));
-    $lockedRuns = 0;
-    $lockedScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry(), null, $lockCache);
-    $lockedScheduler->call('exclusive-locked', '* * * * *', static function () use (&$lockedRuns): void {
-        $lockedRuns++;
+    $arraySchedulerRuns = 0;
+    $arrayScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry(), null, $arrayCacheManager);
+    $arrayScheduler->call('exclusive-array', '* * * * *', static function () use (&$arraySchedulerRuns): void {
+        $arraySchedulerRuns++;
     }, withoutOverlapping: true);
+    expect($arrayScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
+        ->and($arraySchedulerRuns)->toBe(0);
 
-    /** @var \Illuminate\Contracts\Cache\LockProvider $store */
-    $store = $lockCache->store()->getStore();
-    $heldLock = $store->lock('scheduler:task:' . sha1('exclusive-locked'), 60);
-    expect($heldLock->get())->toBeTrue();
+    // With a cross-process FileStore CacheManager, withoutOverlapping executes when free and skips when locked
+    $schedLockDir = sys_get_temp_dir() . '/larapix-sched-lock-' . bin2hex(random_bytes(4));
+    mkdir($schedLockDir, 0750, true);
 
     try {
-        expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
-            ->and($lockedRuns)->toBe(0);
+        $fileLockCache = new CacheManager(new ConfigRepository([
+            'cache' => ['default' => 'file', 'stores' => ['file' => ['driver' => 'file', 'path' => $schedLockDir]]],
+        ]), dirname(__DIR__, 2));
+        $lockedRuns = 0;
+        $lockedScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry(), null, $fileLockCache);
+        $lockedScheduler->call('exclusive-locked', '* * * * *', static function () use (&$lockedRuns): void {
+            $lockedRuns++;
+        }, withoutOverlapping: true);
+
+        /** @var \Illuminate\Contracts\Cache\LockProvider $store */
+        $store = $fileLockCache->store()->getStore();
+        $heldLock = $store->lock('scheduler:task:' . sha1('exclusive-locked'), 60);
+        expect($heldLock->get())->toBeTrue();
+
+        try {
+            expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
+                ->and($lockedRuns)->toBe(0);
+        } finally {
+            $heldLock->release();
+        }
+
+        expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe(['exclusive-locked'])
+            ->and($lockedRuns)->toBe(1);
     } finally {
-        $heldLock->release();
+        hardeningRemoveDir($schedLockDir);
     }
 
-    expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe(['exclusive-locked'])
-        ->and($lockedRuns)->toBe(1);
+    // 5. RedisExtension::boot() fails closed outside local/testing when REDIS_PASSWORD is missing
+    $strictRedisApp = hardeningBootApp();
+    $strictRedisApp->config()->set('app.env', 'production');
+    $strictRedisExt = new \Larapix\Extensions\Redis\RedisExtension();
+    $strictRedisContext = new \Larapix\Core\Extension\ExtensionContext(
+        application: $strictRedisApp,
+        runtimeMode: RuntimeMode::Http,
+        extensionConfig: ['enabled' => true, 'host' => 'redis', 'port' => 6379, 'password' => null],
+    );
+    expect(static fn() => $strictRedisExt->boot($strictRedisContext))
+        ->toThrow(ConfigurationException::class, 'REDIS_PASSWORD');
+
+    // 6. Base docker-compose.yml never defaults CORS_ALLOWED_ORIGINS to wildcard '*'
+    $baseCompose = (string) file_get_contents(dirname(__DIR__, 2) . '/docker-compose.yml');
+    expect($baseCompose)->toContain('CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}')
+        ->and($baseCompose)->not->toContain('CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}');
 });

@@ -22,6 +22,13 @@ final readonly class RefreshCookieOriginMiddleware implements MiddlewareInterfac
             return $next($request);
         }
 
+        $this->assertTrustedOrigin($request);
+
+        return $next($request);
+    }
+
+    public function assertTrustedOrigin(Request $request): void
+    {
         $rawOrigin = $request->headers->get('Origin');
         $origin = $rawOrigin !== null
             ? $this->strictOriginOf($rawOrigin)
@@ -30,8 +37,6 @@ final readonly class RefreshCookieOriginMiddleware implements MiddlewareInterfac
         if ($origin === null || ! $this->isTrusted($origin)) {
             throw new HttpException(403, 'Refresh cookie requires a trusted Origin or Referer.');
         }
-
-        return $next($request);
     }
 
     private function isTrusted(string $origin): bool

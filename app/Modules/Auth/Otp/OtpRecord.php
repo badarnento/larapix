@@ -12,6 +12,7 @@ final readonly class OtpRecord
         public int $attempts,
         public int $expiresAt,
         public int $resendAvailableAt,
+        public int|string|null $userId = null,
     ) {}
 
     public function isExpired(?int $now = null): bool

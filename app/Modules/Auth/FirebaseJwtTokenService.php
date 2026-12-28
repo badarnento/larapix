@@ -118,8 +118,8 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
 
         $iat = $decoded['iat'] ?? null;
 
-        if ($iat !== null && (! is_int($iat) || $exp <= $iat)) {
-            throw InvalidTokenException::malformed('Token has an invalid issued-at (iat) or expiration (exp) claim.');
+        if (! is_int($iat) || $exp <= $iat) {
+            throw InvalidTokenException::malformed('Token is missing a valid issued-at (iat) or expiration (exp) claim.');
         }
 
         $iss = $this->validateIssuerAndAudience($decoded);
@@ -187,7 +187,7 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
         $unverifiedExp = $rawPayload['exp'];
         $unverifiedIat = $rawPayload['iat'] ?? null;
 
-        if ($unverifiedIat !== null && (! is_int($unverifiedIat) || $unverifiedExp <= $unverifiedIat)) {
+        if (! is_int($unverifiedIat) || $unverifiedExp <= $unverifiedIat) {
             return null;
         }
 

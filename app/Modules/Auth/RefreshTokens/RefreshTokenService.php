@@ -21,6 +21,8 @@ use Psr\Log\LoggerInterface;
  */
 final class RefreshTokenService
 {
+    public const MIN_ABSOLUTE_LIFETIME_SECONDS = 60;
+
     public function __construct(
         private readonly RefreshTokenRepositoryInterface $refreshTokens,
         private readonly UserCredentialsProviderInterface $credentialsProvider,
@@ -32,7 +34,13 @@ final class RefreshTokenService
         private readonly int $reuseGraceSeconds = 0,
         private readonly int $maxLifetimeSeconds = 2592000,
         private readonly ?OtpRepositoryInterface $otps = null,
+        private readonly bool $requireAbsoluteExpiry = false,
     ) {}
+
+    public function lockUser(int|string $userId): void
+    {
+        $this->refreshTokens->lockUser($userId);
+    }
 
     public function createSession(
         AuthIdentity $identity,
@@ -43,7 +51,7 @@ final class RefreshTokenService
         $ttl = max(300, $this->ttlSeconds);
         $maxSessions = max(1, $this->maxSessions);
         $absoluteExpiresAt = $this->maxLifetimeSeconds > 0
-            ? $now + max(60, $this->maxLifetimeSeconds)
+            ? $now + $this->maxLifetimeSeconds
             : null;
         $idleExpiresAt = $now + $ttl;
         $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($idleExpiresAt, $absoluteExpiresAt) : $idleExpiresAt;
@@ -90,7 +98,7 @@ final class RefreshTokenService
             throw InvalidRefreshTokenException::notFound();
         }
 
-        if ($record->isExpired($now)) {
+        if ($record->isExpired($now) || ($this->requireAbsoluteExpiry && $record->absoluteExpiresAt === null)) {
             $this->refreshTokens->revokeBySessionId($record->sessionId, $record->userId);
 
             throw InvalidRefreshTokenException::expired();

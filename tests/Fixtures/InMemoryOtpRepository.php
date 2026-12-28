@@ -12,6 +12,7 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
     /**
      * @var array<string, array{
      *     email_hash: string,
+     *     user_id: int|string|null,
      *     otp_hash: string,
      *     attempts: int,
      *     expires_at: int,
@@ -34,13 +35,20 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
             attempts: $row['attempts'],
             expiresAt: $row['expires_at'],
             resendAvailableAt: $row['resend_available_at'],
+            userId: $row['user_id'],
         );
     }
 
-    public function upsert(string $emailHash, string $otpHash, int $expiresAt, int $resendAvailableAt): void
-    {
+    public function upsert(
+        string $emailHash,
+        string $otpHash,
+        int $expiresAt,
+        int $resendAvailableAt,
+        int|string|null $userId = null,
+    ): void {
         $this->rows[$emailHash] = [
             'email_hash' => $emailHash,
+            'user_id' => $userId,
             'otp_hash' => $otpHash,
             'attempts' => 0,
             'expires_at' => $expiresAt,
@@ -54,6 +62,7 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
         int $expiresAt,
         int $resendAvailableAt,
         int $now,
+        int|string|null $userId = null,
     ): bool {
         $existing = $this->findByEmailHash($emailHash);
 
@@ -61,7 +70,7 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
             return false;
         }
 
-        $this->upsert($emailHash, $otpHash, $expiresAt, $resendAvailableAt);
+        $this->upsert($emailHash, $otpHash, $expiresAt, $resendAvailableAt, $userId);
 
         return true;
     }
@@ -100,6 +109,15 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
     public function deleteByEmailHash(string $emailHash): void
     {
         unset($this->rows[$emailHash]);
+    }
+
+    public function deleteByUserId(int|string $userId): void
+    {
+        foreach ($this->rows as $hash => $row) {
+            if ($row['user_id'] !== null && (string) $row['user_id'] === (string) $userId) {
+                unset($this->rows[$hash]);
+            }
+        }
     }
 
     public function pruneExpired(?int $now = null): int

@@ -12,6 +12,7 @@ use App\Modules\Auth\Otp\OtpException;
 use App\Modules\Auth\Otp\TurnstileException;
 use App\Modules\Auth\Rbac\AdminLockoutException;
 use App\Modules\Auth\Rbac\RbacService;
+use App\Modules\Auth\Rbac\RbacUserNotFoundException;
 use App\Modules\Auth\Rbac\RoleDefinition;
 use App\Modules\Auth\Rbac\RoleNotFoundException;
 use App\Modules\Auth\RefreshTokens\InvalidRefreshTokenException;
@@ -21,7 +22,6 @@ use Illuminate\Http\JsonResponse;
 use Larapix\Core\Http\ApiResponse;
 use Larapix\Core\Http\Request;
 use Larapix\Core\Http\RequestContext;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AuthController
@@ -307,7 +307,7 @@ final class AuthController
                 status: Response::HTTP_UNPROCESSABLE_ENTITY,
                 requestId: $this->context->requestId(),
             );
-        } catch (RuntimeException $exception) {
+        } catch (RbacUserNotFoundException $exception) {
             return ApiResponse::notFound($exception->getMessage(), $this->context->requestId());
         }
 

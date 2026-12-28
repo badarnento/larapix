@@ -52,6 +52,7 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
             return;
         }
 
+        $isStrictEnv = ! Env::isDevelopmentEnvironment($config->string('app.env', 'production'));
         $containsWildcard = in_array('*', $proxies, true);
 
         if ($containsWildcard) {
@@ -61,7 +62,7 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
                 );
             }
 
-            if (! Env::isDevelopmentEnvironment($config->string('app.env', 'production'))) {
+            if ($isStrictEnv) {
                 throw new ConfigurationException(
                     'Wildcard TRUSTED_PROXIES="*" is forbidden outside local/testing environments. Configure explicit proxy IPs or CIDRs.',
                 );
@@ -71,6 +72,17 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
             SymfonyRequest::setTrustedProxies(['REMOTE_ADDR'], $headers);
 
             return;
+        }
+
+        if ($isStrictEnv) {
+            foreach ($proxies as $proxy) {
+                if (! self::isValidIpOrCidr($proxy)) {
+                    throw new ConfigurationException(sprintf(
+                        'Invalid TRUSTED_PROXIES entry "%s" outside local/testing environments. Only explicit IPv4/IPv6 addresses or CIDR blocks are allowed (sentinels like REMOTE_ADDR are forbidden).',
+                        $proxy,
+                    ));
+                }
+            }
         }
 
         SymfonyRequest::setTrustedProxies($proxies, $headers);
@@ -111,6 +123,32 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
         }
 
         return array_values(array_unique($result));
+    }
+
+    private static function isValidIpOrCidr(string $entry): bool
+    {
+        if (! str_contains($entry, '/')) {
+            return filter_var($entry, FILTER_VALIDATE_IP) !== false;
+        }
+
+        $parts = explode('/', $entry);
+
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '' || ! ctype_digit($parts[1])) {
+            return false;
+        }
+
+        [$ip, $prefix] = $parts;
+        $prefixInt = (int) $prefix;
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            return $prefixInt >= 0 && $prefixInt <= 32;
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            return $prefixInt >= 0 && $prefixInt <= 128;
+        }
+
+        return false;
     }
 
     /**

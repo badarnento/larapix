@@ -97,7 +97,7 @@ final class RbacService
             $credentials = $this->credentialsProvider->findCredentialsById($userId);
 
             if ($credentials === null) {
-                throw new RuntimeException(sprintf('User [%s] was not found.', (string) $userId));
+                throw RbacUserNotFoundException::forId($userId);
             }
 
             $normalized = array_values(array_unique(array_map(

@@ -8,6 +8,7 @@ use App\Modules\Auth\RbacRepositoryInterface;
 use Illuminate\Database\Connection;
 use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Database\SchemaResolver;
+use RuntimeException;
 
 /**
  * Driver-aware RBAC persistence (`credentials.{roles,permissions,role_permissions,user_roles}` on pgsql).
@@ -328,12 +329,29 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
             return;
         }
 
-        if ($driver === 'mysql') {
+        if ($driver === 'mysql' || $driver === 'mariadb') {
             $connection->table($this->table('permissions'))
                 ->where('slug', 'roles.manage')
                 ->lockForUpdate()
                 ->first();
+
+            return;
         }
+
+        if ($driver === 'sqlite') {
+            // Immediately promote the deferred SQLite transaction to a write lock before any reads
+            // (single-node local storage only; use PostgreSQL or MySQL for multi-node deployments).
+            $connection->table($this->table('permissions'))
+                ->where('slug', 'roles.manage')
+                ->update(['slug' => 'roles.manage']);
+
+            return;
+        }
+
+        throw new RuntimeException(sprintf(
+            'Unsupported database driver "%s" for serialized privilege-mutation locking.',
+            $driver,
+        ));
     }
 
     public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int

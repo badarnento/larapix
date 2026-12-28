@@ -164,3 +164,61 @@ it('executes sync dispatch inline and confines pending memory jobs to their disp
         ->and($queue->pop())->toBe($job)
         ->and($queue->size())->toBe(0);
 });
+
+it('executes live PhpRedisClient operations, reconnect recovery, and atomic RedisRateLimiterStore Lua script', function (): void {
+    if (! extension_loaded('redis')) {
+        test()->markTestSkipped('Requires ext-redis on the PHP runtime.');
+    }
+
+    if (getenv('LARAPIX_TEST_REDIS') !== '1') {
+        test()->markTestSkipped('Set LARAPIX_TEST_REDIS=1 with a running Redis server to execute live Redis integration tests.');
+    }
+
+    $host = getenv('REDIS_HOST') ?: '127.0.0.1';
+    $port = (int) (getenv('REDIS_PORT') ?: 6379);
+    $password = getenv('REDIS_PASSWORD');
+    $client = new PhpRedisClient(
+        host: $host,
+        port: $port,
+        password: is_string($password) && $password !== '' ? $password : null,
+    );
+
+    $key = 'larapix:it:' . bin2hex(random_bytes(6));
+
+    try {
+        expect($client->ping())->toBeTrue()
+            ->and($client->set($key, 'ok', 30))->toBeTrue()
+            ->and($client->exists($key))->toBeTrue()
+            ->and($client->get($key))->toBe('ok');
+
+        // Disconnect and verify transparent lazy reconnect
+        $client->disconnect();
+        expect($client->isConnected())->toBeFalse()
+            ->and($client->ping())->toBeTrue()
+            ->and($client->delete($key))->toBeTrue()
+            ->and($client->exists($key))->toBeFalse();
+
+        // Atomic Lua rate limiter hits and clear
+        $limiter = new Larapix\Extensions\Redis\RedisRateLimiterStore($client);
+        $bucketKey = 'it-bucket-' . bin2hex(random_bytes(4));
+
+        try {
+            $h1 = $limiter->hit($bucketKey, 30);
+            $h2 = $limiter->hit($bucketKey, 30);
+            $h3 = $limiter->hit($bucketKey, 30);
+
+            expect($h1['attempts'])->toBe(1)
+                ->and($h2['attempts'])->toBe(2)
+                ->and($h3['attempts'])->toBe(3)
+                ->and($h3['reset_at'])->toBeGreaterThanOrEqual(time());
+
+            $limiter->clear($bucketKey);
+            expect($limiter->hit($bucketKey, 30)['attempts'])->toBe(1);
+        } finally {
+            $limiter->clear($bucketKey);
+        }
+    } finally {
+        $client->delete($key);
+        $client->disconnect();
+    }
+});

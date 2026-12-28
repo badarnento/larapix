@@ -68,7 +68,9 @@ Authenticate and call protected endpoints:
 
 ```bash
 # Login -> returns access_token (JWT, 15m) + user summary, and sets HttpOnly cookie `larapix_rt` (14d)
+# Note: in default `cookie` transport, Origin must match APP_URL or a trusted CORS origin (use AUTH_REFRESH_TRANSPORT=body for headerless native clients)
 curl -i -c cookies.txt -X POST http://127.0.0.1:8400/api/v1/auth/login \
+  -H "Origin: http://127.0.0.1:8400" \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@example.com","password":"ChangeMeNow123!"}'
 
@@ -96,6 +98,6 @@ If you already know Laravel, the mental model is 90% identical. Only these diffe
 | **Database & Eloquent** | `DB::` / `Schema::` facades | Lazy `DatabaseManager` (`$this->database->boot()`), `$this->schema()` & `$this->table()` in `Migration`, `UsesSchema` trait on Models |
 | **Migrations** | `Illuminate\Database\Migrations\Migration` | `Larapix\Core\Database\Migration` (driver-aware `credentials.*`, `master.*`, `system.migrations` on PostgreSQL; unqualified on SQLite/MySQL) |
 | **JSON Responses** | `response()->json(...)` | `ApiResponse::success()`, `created()`, `paginated()`, `noContent()`, `error()`, `raw()` |
-| **Auth** | Sanctum / Passport | Pure-PHP session-bound JWT (`firebase/php-jwt`) + HttpOnly cookie refresh sessions (`credentials.refresh_sessions`, in-place CAS rotation, 30s reuse grace, `AUTH_MAX_SESSIONS=2`) + optional OTP/Turnstile + RBAC (`role:`, `permission:`) |
+| **Auth** | Sanctum / Passport | Pure-PHP session-bound JWT (`firebase/php-jwt`) + HttpOnly cookie refresh sessions (`credentials.refresh_sessions` + `credentials.refresh_token_history`, in-place CAS rotation, strict `0s` replay revocation, bounded absolute expiry, `AUTH_MAX_SESSIONS=2`) + Origin guards + optional `user_id`-bound OTP/Turnstile + RBAC (`role:`, `permission:`) |
 | **Feature Scope** | Blade, Vite, Sessions, Cookies loaded by default | API-only; 4 backend extensions (`scheduler`, `filesystem`, `queue`, `redis`) are OFF by default |
 | **Worker Safety** | Requires Laravel Octane | Built into `HttpKernel::terminate()` + `ResettableRegistry` + `FrankenPhpWorkerRuntime` |

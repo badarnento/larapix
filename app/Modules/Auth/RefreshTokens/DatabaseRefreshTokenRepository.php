@@ -18,7 +18,28 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
 {
     public function __construct(
         private readonly DatabaseManager $database,
+        private readonly bool $requireAbsoluteExpiry = false,
     ) {}
+
+    public function lockUser(int|string $userId): void
+    {
+        $this->database->boot();
+        $connection = $this->database->connection();
+        $driver = strtolower($connection->getDriverName());
+
+        if ($driver === 'sqlite') {
+            $connection->table($this->usersTable())
+                ->where('id', $userId)
+                ->update(['updated_at' => gmdate('Y-m-d H:i:s')]);
+
+            return;
+        }
+
+        $connection->table($this->usersTable())
+            ->where('id', $userId)
+            ->lockForUpdate()
+            ->first();
+    }
 
     public function create(
         int|string $userId,
@@ -231,7 +252,7 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         $usersTable = $this->usersTable();
         $now = gmdate('Y-m-d H:i:s');
 
-        $row = $this->database->connection()
+        $query = $this->database->connection()
             ->table($sessionsTable)
             ->join($usersTable, $usersTable . '.id', '=', $sessionsTable . '.user_id')
             ->where($sessionsTable . '.session_id', $sessionId)
@@ -239,13 +260,19 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             ->where($sessionsTable . '.access_token_hash', $accessTokenHash)
             ->whereNull($sessionsTable . '.revoked_at')
             ->where($sessionsTable . '.expires_at', '>', $now)
-            ->where(static function ($query) use ($sessionsTable, $now): void {
-                $query->whereNull($sessionsTable . '.absolute_expires_at')
+            ->where($usersTable . '.is_active', true);
+
+        if ($this->requireAbsoluteExpiry) {
+            $query->whereNotNull($sessionsTable . '.absolute_expires_at')
+                ->where($sessionsTable . '.absolute_expires_at', '>', $now);
+        } else {
+            $query->where(static function ($sub) use ($sessionsTable, $now): void {
+                $sub->whereNull($sessionsTable . '.absolute_expires_at')
                     ->orWhere($sessionsTable . '.absolute_expires_at', '>', $now);
-            })
-            ->where($usersTable . '.is_active', true)
-            ->select($sessionsTable . '.*')
-            ->first();
+            });
+        }
+
+        $row = $query->select($sessionsTable . '.*')->first();
 
         return $row instanceof stdClass ? $this->toRecord($row) : null;
     }
@@ -283,11 +310,17 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
                     ->where('session_id', $sessionId)
                     ->where('token_hash', $previousTokenHash)
                     ->whereNull('revoked_at')
-                    ->where('expires_at', '>', $nowSql)
-                    ->where(static function ($query) use ($nowSql): void {
+                    ->where('expires_at', '>', $nowSql);
+
+                if ($this->requireAbsoluteExpiry) {
+                    $currentQuery->whereNotNull('absolute_expires_at')
+                        ->where('absolute_expires_at', '>', $nowSql);
+                } else {
+                    $currentQuery->where(static function ($query) use ($nowSql): void {
                         $query->whereNull('absolute_expires_at')
                             ->orWhere('absolute_expires_at', '>', $nowSql);
                     });
+                }
 
                 if ($connection->getDriverName() !== 'sqlite') {
                     $currentQuery->lockForUpdate();

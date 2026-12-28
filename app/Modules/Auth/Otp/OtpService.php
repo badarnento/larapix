@@ -36,7 +36,7 @@ final class OtpService
     /**
      * @return array{otp_required: true, expires_in: int}
      */
-    public function issue(string $email, string $recipientName): array
+    public function issue(string $email, string $recipientName, int|string|null $userId = null): array
     {
         if (! $this->enabled) {
             throw OtpException::disabled();
@@ -57,6 +57,7 @@ final class OtpService
             expiresAt: $now + $ttl,
             resendAvailableAt: $now + $cooldown,
             now: $now,
+            userId: $userId,
         );
 
         if (! $issued) {
@@ -84,7 +85,7 @@ final class OtpService
         ];
     }
 
-    public function verifyAndConsume(string $email, string $code): void
+    public function verifyAndConsume(string $email, string $code): OtpRecord
     {
         if (! $this->enabled) {
             throw OtpException::disabled();
@@ -134,6 +135,8 @@ final class OtpService
         if (! $this->otps->consumeIfHashMatches($emailHash, $record->otpHash)) {
             throw OtpException::invalidOrExpired();
         }
+
+        return $record;
     }
 
     private function dummyOtpHash(): string

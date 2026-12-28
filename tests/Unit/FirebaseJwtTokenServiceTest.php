@@ -14,12 +14,26 @@ it('rejects JWTs missing an expiration (exp) claim even when validly signed', fu
     $tokenWithoutExp = JWT::encode([
         'iss' => 'https://api.larapix.test',
         'sub' => '1',
+        'iat' => time(),
         'email' => 'alice@larapix.test',
         'name' => 'Alice',
     ], $secret, 'HS256');
 
     expect(static fn() => $service->verify($tokenWithoutExp))
         ->toThrow(InvalidTokenException::class, 'expiration (exp)');
+
+    $tokenWithoutIat = JWT::encode([
+        'iss' => 'https://api.larapix.test',
+        'sub' => '1',
+        'sid' => \Larapix\Core\Application\Uuid::generate(),
+        'exp' => time() + 300,
+        'email' => 'alice@larapix.test',
+        'name' => 'Alice',
+    ], $secret, 'HS256');
+
+    expect(static fn() => $service->verify($tokenWithoutIat))
+        ->toThrow(InvalidTokenException::class, 'issued-at (iat)')
+        ->and($service->decodeSessionIgnoringExpiry($tokenWithoutIat))->toBeNull();
 });
 
 it('rejects JWTs whose issuer (iss) does not match configured JWT_ISSUER', function (): void {
@@ -72,6 +86,7 @@ it('enforces optional JWT audience (aud) when configured while staying opt-in by
         'iss' => 'https://api.larapix.test',
         'aud' => ['other-service', 'larapix-mobile'],
         'sub' => '10',
+        'iat' => time(),
         'exp' => time() + 300,
         'email' => 'carol@larapix.test',
         'name' => 'Carol',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Larapix\Core\Services;
 
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Contracts\Cache\LockProvider;
 use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Contracts\CacheInterface;
@@ -16,10 +17,9 @@ use Throwable;
 
 /**
  * Single-node cache-backed rate limiter store sharing fixed-window counters across local
- * PHP-FPM or FrankenPHP workers via `CacheInterface` (`file` or `array` store).
+ * PHP-FPM or FrankenPHP workers via a cross-process `LockProvider` cache store (`file`).
  *
- * Uses atomic lock synchronization when backed by a LockProvider (e.g. FileStore) and
- * bounded probabilistic garbage collection for expired FileStore artifacts.
+ * Refuses process-local `ArrayStore` and non-LockProvider stores.
  * For distributed multi-replica rate limiting, use RATE_LIMIT_STORE=redis with FEATURE_REDIS=true.
  */
 final class CacheRateLimiterStore implements RateLimiterStoreInterface
@@ -29,8 +29,6 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
     private const LOCK_PREFIX = 'ratelimit_lock:';
 
     private const GC_MAX_FILES_PER_SWEEP = 64;
-
-    private int $hitsSinceGc = 0;
 
     public function __construct(
         private readonly CacheInterface $cache,
@@ -58,7 +56,9 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
                     'reset_at' => $now + $window,
                 ];
 
-                $this->cache->put($cacheKey, $next, $window);
+                if (! $this->cache->put($cacheKey, $next, $window)) {
+                    throw new RuntimeException('Failed to persist rate-limit counter.');
+                }
 
                 return $next;
             }
@@ -69,7 +69,10 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
             ];
 
             $remainingTtl = max(1, $next['reset_at'] - $now);
-            $this->cache->put($cacheKey, $next, $remainingTtl);
+
+            if (! $this->cache->put($cacheKey, $next, $remainingTtl)) {
+                throw new RuntimeException('Failed to persist rate-limit counter.');
+            }
 
             return $next;
         });
@@ -170,6 +173,12 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
 
         $store = $this->cache->store()->getStore();
 
+        if ($store instanceof ArrayStore) {
+            throw new ConfigurationException(
+                'ArrayStore is process-local and cannot synchronize rate-limit counters across workers; use CACHE_STORE=file (single-node), RATE_LIMIT_STORE=redis (multi-replica), or RATE_LIMIT_STORE=memory (local/testing only).',
+            );
+        }
+
         if (! $store instanceof LockProvider) {
             throw new ConfigurationException(sprintf(
                 'Configured cache store "%s" does not implement LockProvider; refusing to run unlocked rate limiting.',
@@ -196,10 +205,8 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
             return;
         }
 
-        $this->hitsSinceGc++;
-
-        if ($this->hitsSinceGc >= $this->gcIntervalHits) {
-            $this->hitsSinceGc = 0;
+        // Probabilistic sweep works identically in both per-request PHP-FPM and persistent workers
+        if (random_int(1, $this->gcIntervalHits) === 1) {
             $this->garbageCollect();
         }
     }

@@ -8,7 +8,13 @@ interface OtpRepositoryInterface
 {
     public function findByEmailHash(string $emailHash): ?OtpRecord;
 
-    public function upsert(string $emailHash, string $otpHash, int $expiresAt, int $resendAvailableAt): void;
+    public function upsert(
+        string $emailHash,
+        string $otpHash,
+        int $expiresAt,
+        int $resendAvailableAt,
+        int|string|null $userId = null,
+    ): void;
 
     /**
      * Atomically checks resend cooldown under a lock/transaction and upserts the OTP challenge.
@@ -20,6 +26,7 @@ interface OtpRepositoryInterface
         int $expiresAt,
         int $resendAvailableAt,
         int $now,
+        int|string|null $userId = null,
     ): bool;
 
     /**
@@ -36,6 +43,8 @@ interface OtpRepositoryInterface
     public function deleteIfHashMatches(string $emailHash, string $expectedOtpHash): bool;
 
     public function deleteByEmailHash(string $emailHash): void;
+
+    public function deleteByUserId(int|string $userId): void;
 
     /**
      * Deletes all expired OTP challenge rows and returns the number of deleted rows.

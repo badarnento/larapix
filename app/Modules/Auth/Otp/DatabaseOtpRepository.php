@@ -32,8 +32,13 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
         return $row instanceof stdClass ? $this->toRecord($row) : null;
     }
 
-    public function upsert(string $emailHash, string $otpHash, int $expiresAt, int $resendAvailableAt): void
-    {
+    public function upsert(
+        string $emailHash,
+        string $otpHash,
+        int $expiresAt,
+        int $resendAvailableAt,
+        int|string|null $userId = null,
+    ): void {
         $this->database->boot();
         $table = $this->table();
         $nowSql = gmdate('Y-m-d H:i:s');
@@ -43,6 +48,7 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
             ->upsert(
                 [[
                     'email_hash' => $emailHash,
+                    'user_id' => $userId,
                     'otp_hash' => $otpHash,
                     'attempts' => 0,
                     'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
@@ -51,7 +57,7 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
                     'updated_at' => $nowSql,
                 ]],
                 ['email_hash'],
-                ['otp_hash', 'attempts', 'expires_at', 'resend_available_at', 'updated_at'],
+                ['user_id', 'otp_hash', 'attempts', 'expires_at', 'resend_available_at', 'updated_at'],
             );
     }
 
@@ -61,12 +67,13 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
         int $expiresAt,
         int $resendAvailableAt,
         int $now,
+        int|string|null $userId = null,
     ): bool {
         $this->database->boot();
         $table = $this->table();
 
         return $this->database->transaction(
-            function (Connection $connection) use ($table, $emailHash, $otpHash, $expiresAt, $resendAvailableAt, $now): bool {
+            function (Connection $connection) use ($table, $emailHash, $otpHash, $expiresAt, $resendAvailableAt, $now, $userId): bool {
                 $driver = strtolower($connection->getDriverName());
 
                 // On PostgreSQL, serialize per-email issuance even when no row exists yet
@@ -76,6 +83,7 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
 
                 $nowSql = gmdate('Y-m-d H:i:s', $now);
                 $updatePayload = [
+                    'user_id' => $userId,
                     'otp_hash' => $otpHash,
                     'attempts' => 0,
                     'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
@@ -179,6 +187,16 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
             ->delete();
     }
 
+    public function deleteByUserId(int|string $userId): void
+    {
+        $this->database->boot();
+
+        $this->database->connection()
+            ->table($this->table())
+            ->where('user_id', $userId)
+            ->delete();
+    }
+
     public function pruneExpired(?int $now = null): int
     {
         $this->database->boot();
@@ -210,12 +228,22 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
 
     private function toRecord(stdClass $row): OtpRecord
     {
+        $rawUserId = $row->user_id ?? null;
+        $userId = null;
+
+        if (is_int($rawUserId)) {
+            $userId = $rawUserId;
+        } elseif (is_string($rawUserId) && $rawUserId !== '') {
+            $userId = ctype_digit($rawUserId) ? (int) $rawUserId : $rawUserId;
+        }
+
         return new OtpRecord(
             emailHash: (string) ($row->email_hash ?? ''),
             otpHash: (string) ($row->otp_hash ?? ''),
             attempts: (int) ($row->attempts ?? 0),
             expiresAt: $this->toTimestamp($row->expires_at ?? 0),
             resendAvailableAt: $this->toTimestamp($row->resend_available_at ?? 0),
+            userId: $userId,
         );
     }
 

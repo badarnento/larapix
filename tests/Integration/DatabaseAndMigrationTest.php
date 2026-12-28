@@ -36,18 +36,19 @@ it('runs native Illuminate migrations, Eloquent CRUD, and DatabaseSeeder against
     $migrator = $app->container()->make(MigrationRunner::class);
     $statusBefore = $migrator->status();
 
-    expect($statusBefore)->toHaveCount(6)
+    expect($statusBefore)->toHaveCount(7)
         ->and($statusBefore[0]['ran'])->toBeFalse();
 
     $ran = $migrator->migrate();
 
-    expect($ran)->toHaveCount(6)
+    expect($ran)->toHaveCount(7)
         ->and($database->schema()->hasTable('users'))->toBeTrue()
         ->and($database->schema()->hasTable('roles'))->toBeTrue()
         ->and($database->schema()->hasTable('permissions'))->toBeTrue()
         ->and($database->schema()->hasTable('refresh_sessions'))->toBeTrue()
         ->and($database->schema()->hasTable('refresh_token_history'))->toBeTrue()
-        ->and($database->schema()->hasTable('auth_otps'))->toBeTrue();
+        ->and($database->schema()->hasTable('auth_otps'))->toBeTrue()
+        ->and($database->schema()->hasColumn('auth_otps', 'user_id'))->toBeTrue();
 
     $statusAfter = $migrator->status();
     expect($statusAfter[0]['ran'])->toBeTrue()
@@ -66,7 +67,7 @@ it('runs native Illuminate migrations, Eloquent CRUD, and DatabaseSeeder against
     $database->connection()->statement('CREATE TABLE external_keep (id INTEGER PRIMARY KEY)');
 
     $rolledBack = $migrator->rollback();
-    expect($rolledBack)->toHaveCount(6)
+    expect($rolledBack)->toHaveCount(7)
         ->and($database->schema()->hasTable('users'))->toBeFalse()
         ->and($database->schema()->hasTable('refresh_token_history'))->toBeFalse()
         ->and($database->schema()->hasTable('external_keep'))->toBeTrue();

@@ -11,7 +11,7 @@ Larapix ships with **3 core API starter modules** registered in [bootstrap/modul
 | Module | Directory | Responsibility |
 | --- | --- | --- |
 | **`Health`** | `app/Modules/Health/` | 3-file liveness (`GET /api/v1/health`, DB-free) and readiness (`GET /api/v1/health/ready`, optional `HEALTH_CHECK_DB=true` `SELECT 1` probe). |
-| **`Auth`** | `app/Modules/Auth/` | Session-bound JWT access tokens (`15m`, `AUTH_STATEFUL_ACCESS_TOKEN=true`), `credentials.refresh_sessions` in-place CAS rotation with 30s reuse grace & `AUTH_MAX_SESSIONS=2` eviction, HttpOnly refresh cookie (`larapix_rt`) + Origin guard, opt-in OTP & Turnstile (OFF by default), RBAC (`roles`, `permissions`, `role:`, `permission:`), `change-password`, `logout`, `logout-all`, `auth:create-admin`, and `auth:prune-tokens`. |
+| **`Auth`** | `app/Modules/Auth/` | Session-bound JWT access tokens (`15m`, `AUTH_STATEFUL_ACCESS_TOKEN=true`), `credentials.refresh_sessions` + `credentials.refresh_token_history` in-place CAS rotation with strict `0s` replay revocation, bounded absolute expiry & `AUTH_MAX_SESSIONS=2` eviction, HttpOnly refresh cookie (`larapix_rt`) + Origin guards on issuance and consumption, opt-in `user_id`-bound OTP & Turnstile (OFF by default), RBAC (`roles`, `permissions`, `role:`, `permission:` with serialized last-admin locking), `change-password`, `logout`, `logout-all`, `auth:create-admin`, and `auth:prune-tokens`. |
 | **`User`** | `app/Modules/User/` | Paginated User CRUD protected by RBAC (`users.read`, `users.write`, `users.delete`), single-lookup race-safe `update()`, default least-privilege `user` role assignment, and `UserCredentialsProviderInterface` implementation for `Auth`. |
 
 **Full API starter** is the default explicit list in `bootstrap/modules.php`. **Minimal API** keeps just the Health manifest in that list. Keep automatic directory and Composer discovery off for an explicit list. Restore the Auth and User entries together to enable the full starter. Rebuild compiled caches and restart persistent workers after editing manifests. Minimal apps can skip the starter RBAC seeder and Auth commands.
@@ -99,7 +99,7 @@ Larapix defaults to **PostgreSQL** with logical schema isolation managed by `Lar
 | Logical Schema | Default Physical Schema | Purpose |
 | --- | --- | --- |
 | `SchemaResolver::SYSTEM` | `system` | Infrastructure metadata (`system.migrations`) |
-| `SchemaResolver::CREDENTIALS` | `credentials` | Identity, RBAC & sessions (`users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `refresh_sessions`, `auth_otps`) |
+| `SchemaResolver::CREDENTIALS` | `credentials` | Identity, RBAC & sessions (`users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `refresh_sessions`, `refresh_token_history`, `auth_otps`) |
 | `SchemaResolver::MASTER` | `master` | Business & master data tables for your application modules |
 
 ### Database support matrix

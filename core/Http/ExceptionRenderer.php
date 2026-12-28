@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Larapix\Core\Http;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Larapix\Core\Extension\ExtensionNotEnabledException;
+use PDOException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -112,6 +114,21 @@ final class ExceptionRenderer
 
     private function logException(Throwable $exception): void
     {
+        if ($exception instanceof QueryException || $exception instanceof PDOException) {
+            $sqlState = is_array($exception->errorInfo ?? null) && isset($exception->errorInfo[0])
+                ? (string) $exception->errorInfo[0]
+                : (string) $exception->getCode();
+
+            $this->logger->error('Database query failed.', [
+                'exception' => $exception::class,
+                'sqlstate' => $sqlState,
+                'file' => $exception->getFile(),
+                'line' => $exception->getLine(),
+            ]);
+
+            return;
+        }
+
         $this->logger->error($exception->getMessage(), [
             'exception' => $exception::class,
             'code' => $exception->getCode(),
