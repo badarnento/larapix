@@ -134,6 +134,7 @@ final class UserService
             return;
         }
 
+        $this->rbac->lockPrivilegeMutation();
         $targetPermissions = $this->rbac->getPermissionsForUser($targetUserId);
 
         if (

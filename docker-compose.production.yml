@@ -19,10 +19,10 @@ services:
     extra_hosts: !reset []
   php-fpm:
     environment: *production
-    networks: [fpm, data]
+    networks: [data]
     extra_hosts: !reset []
   nginx:
-    networks: [default, fpm]
+    networks: [default]
   postgres:
     networks: [data]
     environment:
@@ -36,6 +36,4 @@ services:
 
 networks:
   data:
-    internal: true
-  fpm:
     internal: true

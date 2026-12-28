@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larapix\Core\Services;
 
 use Illuminate\Contracts\Cache\LockProvider;
+use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Contracts\CacheInterface;
 use Larapix\Core\Contracts\RateLimiterStoreInterface;
 use RecursiveDirectoryIterator;
@@ -162,13 +163,18 @@ final class CacheRateLimiterStore implements RateLimiterStoreInterface
     private function withLock(string $key, callable $operation): array
     {
         if (! $this->cache instanceof CacheManager) {
-            return $operation();
+            throw new ConfigurationException(
+                'CacheRateLimiterStore requires a LockProvider-capable CacheManager; refusing to run unlocked rate limiting.',
+            );
         }
 
         $store = $this->cache->store()->getStore();
 
         if (! $store instanceof LockProvider) {
-            return $operation();
+            throw new ConfigurationException(sprintf(
+                'Configured cache store "%s" does not implement LockProvider; refusing to run unlocked rate limiting.',
+                $store::class,
+            ));
         }
 
         $lock = $store->lock(self::LOCK_PREFIX . $key, max(1, $this->lockTimeoutSeconds));

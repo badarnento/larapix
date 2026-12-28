@@ -326,8 +326,8 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
     expect($missing['status'])->toBe(404);
 });
 
-it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts oldest session beyond AUTH_MAX_SESSIONS=2, and supports expired-Bearer logout', function (): void {
-    $app = bootAuthUserHttpApp();
+it('rotates refresh cookies in-place, enforces opt-in 30s reuse grace window, evicts oldest session beyond AUTH_MAX_SESSIONS=2, and supports expired-Bearer logout', function (): void {
+    $app = bootAuthUserHttpApp(['refresh_token.reuse_grace_seconds' => 30]);
     $app->container()->make(SeederRunner::class)->run(DatabaseSeeder::class);
     provisionTestAdmin($app);
     $kernel = $app->container()->make(HttpKernel::class);

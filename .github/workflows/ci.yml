@@ -131,12 +131,13 @@ jobs:
           export APP_URL=https://api.example.test APP_KEY="base64:$(openssl rand -base64 32)" JWT_SECRET="$(openssl rand -hex 32)" DB_PASSWORD="$(openssl rand -hex 24)"
           "${production[@]}" config --format json | jq -e '
             (.services.postgres.ports == null) and (.services.redis.ports == null) and
-            (.networks.data.internal == true) and (.networks.fpm.internal == true) and
+            (.networks.data.internal == true) and
             (.services.frankenphp.environment.APP_ENV == "production") and
             (.services.frankenphp.environment.CORS_ALLOWED_ORIGINS == "") and
             (.services["php-fpm"].environment.APP_DEBUG == "false") and
             (.services["php-fpm"].environment.CORS_ALLOWED_ORIGINS == "") and
-            (.services["php-fpm"].networks | has("default") | not)' >/dev/null
+            (.services["php-fpm"].networks | has("default") | not) and
+            (.services.nginx.networks | has("data") | not)' >/dev/null
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

@@ -140,6 +140,11 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
         return $ids;
     }
 
+    public function lockPrivilegeMutation(): void
+    {
+        // Single-process in-memory test double
+    }
+
     public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int
     {
         $count = 0;

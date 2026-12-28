@@ -88,15 +88,30 @@ final class ScheduleRegistry implements SchedulerInterface
     {
         $lock = null;
 
-        if ($withoutOverlapping && $this->cache !== null) {
+        if ($withoutOverlapping) {
+            if ($this->cache === null) {
+                $this->logger?->error('Scheduled task skipped: withoutOverlapping requires an atomic LockProvider cache backend.', [
+                    'task' => $task->name,
+                ]);
+
+                return false;
+            }
+
             $store = $this->cache->store()->getStore();
 
-            if ($store instanceof LockProvider) {
-                $lock = $store->lock('scheduler:task:' . sha1($task->name), $lockTtlSeconds);
+            if (! $store instanceof LockProvider) {
+                $this->logger?->error('Scheduled task skipped: configured cache store does not support atomic locks.', [
+                    'task' => $task->name,
+                    'store' => $store::class,
+                ]);
 
-                if (! $lock->get()) {
-                    return false;
-                }
+                return false;
+            }
+
+            $lock = $store->lock('scheduler:task:' . sha1($task->name), $lockTtlSeconds);
+
+            if (! $lock->get()) {
+                return false;
             }
         }
 

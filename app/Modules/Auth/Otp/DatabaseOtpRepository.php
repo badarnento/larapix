@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Otp;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Database\SchemaResolver;
 use stdClass;
@@ -65,39 +67,56 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
 
         return $this->database->transaction(
             function (Connection $connection) use ($table, $emailHash, $otpHash, $expiresAt, $resendAvailableAt, $now): bool {
-                $query = $connection->table($table)->where('email_hash', $emailHash);
+                $driver = strtolower($connection->getDriverName());
 
-                if ($connection->getDriverName() !== 'sqlite') {
-                    $query->lockForUpdate();
-                }
-
-                $existingRow = $query->first();
-
-                if ($existingRow instanceof stdClass) {
-                    $existing = $this->toRecord($existingRow);
-
-                    if (! $existing->isExpired($now) && $existing->isResendRateLimited($now)) {
-                        return false;
-                    }
+                // On PostgreSQL, serialize per-email issuance even when no row exists yet
+                if ($driver === 'pgsql') {
+                    $connection->selectOne("SELECT pg_advisory_xact_lock(hashtext('larapix_otp'), hashtext(?))", [$emailHash]);
                 }
 
                 $nowSql = gmdate('Y-m-d H:i:s', $now);
+                $updatePayload = [
+                    'otp_hash' => $otpHash,
+                    'attempts' => 0,
+                    'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
+                    'resend_available_at' => gmdate('Y-m-d H:i:s', $resendAvailableAt),
+                    'updated_at' => $nowSql,
+                ];
 
-                $connection->table($table)->upsert(
-                    [[
+                // 1. Atomic conditional update when an existing challenge is expired or past cooldown
+                $updated = $connection->table($table)
+                    ->where('email_hash', $emailHash)
+                    ->where(static function ($query) use ($nowSql): void {
+                        $query->where('expires_at', '<=', $nowSql)
+                            ->orWhere('resend_available_at', '<=', $nowSql);
+                    })
+                    ->update($updatePayload);
+
+                if ($updated === 1) {
+                    return true;
+                }
+
+                // 2. If an unexpired row already exists inside cooldown, refuse immediately
+                if ($connection->table($table)->where('email_hash', $emailHash)->exists()) {
+                    return false;
+                }
+
+                // 3. First-time issuance: rely on primary/unique key atomicity on non-advisory-lock drivers
+                try {
+                    $connection->table($table)->insert([
                         'email_hash' => $emailHash,
-                        'otp_hash' => $otpHash,
-                        'attempts' => 0,
-                        'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
-                        'resend_available_at' => gmdate('Y-m-d H:i:s', $resendAvailableAt),
+                        ...$updatePayload,
                         'created_at' => $nowSql,
-                        'updated_at' => $nowSql,
-                    ]],
-                    ['email_hash'],
-                    ['otp_hash', 'attempts', 'expires_at', 'resend_available_at', 'updated_at'],
-                );
+                    ]);
 
-                return true;
+                    return true;
+                } catch (QueryException $exception) {
+                    if ($this->isUniqueConstraintViolation($exception)) {
+                        return false;
+                    }
+
+                    throw $exception;
+                }
             },
         );
     }
@@ -169,6 +188,19 @@ final class DatabaseOtpRepository implements OtpRepositoryInterface
             ->table($this->table())
             ->where('expires_at', '<=', $cutoff)
             ->delete();
+    }
+
+    private function isUniqueConstraintViolation(QueryException $exception): bool
+    {
+        if ($exception instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $message = strtolower($exception->getMessage());
+
+        return $sqlState === '23505'
+            || ($sqlState === '23000' && (str_contains($message, 'unique') || str_contains($message, 'duplicate')));
     }
 
     private function table(): string

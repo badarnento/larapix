@@ -18,7 +18,7 @@ Larapix is an independent, lightweight, API-first backend application starter bu
 | **Logging & Config** | `monolog/monolog`, `illuminate/config`, `vlucas/phpdotenv` | Structured daily/stderr logging, sensitive key redaction, `.env` loading |
 | **CLI** | `symfony/console` | Root `artisan` (`php artisan`, 21 commands) |
 | **Quality Assurance** | `pestphp/pest` (+ Pest Arch), `phpstan/phpstan` (Level 8), `laravel/pint` | Unit, Integration, Feature, Architecture, and Runtime tests + static analysis + PER/PSR-12 |
-| **Deployment** | Multi-target `docker/Dockerfile` (`dunglas/frankenphp`, `php:8.4-fpm`, `nginx:1.27-alpine`) | FrankenPHP Worker and FastCGI production images |
+| **Deployment** | Multi-target `docker/Dockerfile` (`dunglas/frankenphp`, `php:8.4-fpm`, `nginx:1.28-alpine`) | FrankenPHP Worker and FastCGI production images |
 
 Optional extension packages live in `composer.json` `suggest` (`ext-redis` for the Redis extension) and are never required by default.
 

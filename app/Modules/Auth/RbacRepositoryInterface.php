@@ -61,6 +61,12 @@ interface RbacRepositoryInterface
     public function getUserIdsForRole(string $roleSlug): array;
 
     /**
+     * Acquires a transaction-scoped privilege mutation lock to prevent concurrent
+     * mutual demotion/deactivation from leaving zero active administrators.
+     */
+    public function lockPrivilegeMutation(): void;
+
+    /**
      * Counts active users currently holding the given permission (optionally excluding one user).
      */
     public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int;

@@ -31,7 +31,7 @@ x-app-env: &app-env
   AUTH_REFRESH_COOKIE_DOMAIN: ${AUTH_REFRESH_COOKIE_DOMAIN:-}
   AUTH_REFRESH_COOKIE_SECURE: ${AUTH_REFRESH_COOKIE_SECURE:-}
   AUTH_MAX_SESSIONS: ${AUTH_MAX_SESSIONS:-2}
-  AUTH_REFRESH_REUSE_GRACE_SECONDS: ${AUTH_REFRESH_REUSE_GRACE_SECONDS:-30}
+  AUTH_REFRESH_REUSE_GRACE_SECONDS: ${AUTH_REFRESH_REUSE_GRACE_SECONDS:-0}
   AUTH_OTP_ENABLED: ${AUTH_OTP_ENABLED:-false}
   AUTH_TURNSTILE_ENABLED: ${AUTH_TURNSTILE_ENABLED:-false}
   AUTH_TURNSTILE_SECRET: ${AUTH_TURNSTILE_SECRET:-}
@@ -92,6 +92,7 @@ services:
     volumes:
       - larapix_logs:/app/storage/logs
       - larapix_app_data:/app/storage/app
+      - larapix_fpm_socket:/run/php-fpm
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
@@ -104,6 +105,8 @@ services:
       target: nginx
     ports:
       - "127.0.0.1:${FPM_NGINX_PORT:-8420}:8080"
+    volumes:
+      - larapix_fpm_socket:/run/php-fpm
     depends_on:
       php-fpm:
         condition: service_healthy
@@ -146,3 +149,4 @@ volumes:
   larapix_logs:
   larapix_app_data:
   larapix_pgdata:
+  larapix_fpm_socket:

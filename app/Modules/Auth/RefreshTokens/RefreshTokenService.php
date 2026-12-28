@@ -29,7 +29,7 @@ final class RefreshTokenService
         private readonly LoggerInterface $logger,
         private readonly int $ttlSeconds = 1209600,
         private readonly int $maxSessions = 2,
-        private readonly int $reuseGraceSeconds = 30,
+        private readonly int $reuseGraceSeconds = 0,
         private readonly int $maxLifetimeSeconds = 2592000,
         private readonly ?OtpRepositoryInterface $otps = null,
     ) {}
@@ -43,7 +43,7 @@ final class RefreshTokenService
         $ttl = max(300, $this->ttlSeconds);
         $maxSessions = max(1, $this->maxSessions);
         $absoluteExpiresAt = $this->maxLifetimeSeconds > 0
-            ? $now + max($ttl, $this->maxLifetimeSeconds)
+            ? $now + max(60, $this->maxLifetimeSeconds)
             : null;
         $idleExpiresAt = $now + $ttl;
         $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($idleExpiresAt, $absoluteExpiresAt) : $idleExpiresAt;
@@ -216,8 +216,8 @@ final class RefreshTokenService
             $isImmediatelyPrevious = $historical['generation'] === ($session->generation - 1);
             $elapsed = max(0, $now - $historical['consumed_at']);
 
-            if ($isImmediatelyPrevious && $elapsed <= max(0, $this->reuseGraceSeconds)) {
-                // Legitimate concurrent refresh within grace window: reject without branching or killing the winning session
+            if ($this->reuseGraceSeconds > 0 && $isImmediatelyPrevious && $elapsed <= $this->reuseGraceSeconds) {
+                // Opt-in concurrency grace window: reject without branching or killing the winning session
                 throw InvalidRefreshTokenException::notFound();
             }
 
@@ -240,7 +240,7 @@ final class RefreshTokenService
         if ($reused !== null && ! $reused->isRevoked() && ! $reused->isExpired($now)) {
             $elapsed = max(0, $now - ($reused->rotatedAt ?? 0));
 
-            if ($elapsed > max(0, $this->reuseGraceSeconds)) {
+            if ($this->reuseGraceSeconds <= 0 || $elapsed > $this->reuseGraceSeconds) {
                 $this->refreshTokens->revokeBySessionId($reused->sessionId, $reused->userId);
 
                 $this->logger->warning('Refresh token reuse detected past grace window; session revoked.', [

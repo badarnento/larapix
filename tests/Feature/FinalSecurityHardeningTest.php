@@ -801,3 +801,155 @@ it('hardens FormRequest, HEAD responses, 5xx redaction, PageParams overflow, Loc
         ->and($schedObjects)->toHaveCount(2)
         ->and($schedObjects[0])->not->toBe($schedObjects[1]);
 });
+
+it('enforces strict 0s refresh replay default, accurate absolute lifetime < idle TTL, and fail-closed rate-limit/scheduler locks', function (): void {
+    // 1. Challenge #7: absolute lifetime shorter than idle TTL MUST cap effective expiry (never inflated via max())
+    $shortAbsApp = hardeningBootApp([
+        'refresh_token.ttl' => 1209600,        // 14 days idle
+        'refresh_token.max_lifetime' => 3600,  // 1 hour absolute
+        'refresh_token.reuse_grace_seconds' => 0,
+    ]);
+    $shortAbsApp->container()->make(UserService::class)->create('Abs Cap', 'abscap@larapix.test', 'SecretPass123!');
+    $kernel = $shortAbsApp->container()->make(HttpKernel::class);
+
+    $nowBefore = time();
+    $login = hardeningSendJson($kernel, 'POST', '/api/v1/auth/login', [
+        'email' => 'abscap@larapix.test',
+        'password' => 'SecretPass123!',
+    ]);
+    $r0 = (string) $login['cookies']['larapix_rt']->getValue();
+    $repo = $shortAbsApp->container()->make(RefreshTokenRepositoryInterface::class);
+    $rec = $repo->findByTokenHash(hash('sha256', $r0));
+
+    expect($rec)->not->toBeNull()
+        ->and($rec?->absoluteExpiresAt)->toBeLessThanOrEqual($nowBefore + 3605)
+        ->and($rec?->expiresAt)->toBeLessThanOrEqual($nowBefore + 3605);
+
+    // 2. Challenge #4: default 0s grace IMMEDIATELY revokes session even 0s after rotation
+    $rot1 = hardeningSendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: ['larapix_rt' => $r0]);
+    expect($rot1['status'])->toBe(200);
+    $r1 = (string) $rot1['cookies']['larapix_rt']->getValue();
+    $a1 = (string) $rot1['body']['data']['access_token'];
+
+    $immediateReplay = hardeningSendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: ['larapix_rt' => $r0]);
+    expect($immediateReplay['status'])->toBe(401)
+        ->and($immediateReplay['body']['message'])->toContain('reuse detected');
+    expect(hardeningSendJson($kernel, 'GET', '/api/v1/auth/me', [], $a1)['status'])->toBe(401);
+    expect(hardeningSendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: ['larapix_rt' => $r1])['status'])->toBe(401);
+
+    // Strict env rejects AUTH_REFRESH_REUSE_GRACE_SECONDS > 10 at boot
+    $prevEnv = getenv('APP_ENV');
+    $prevGrace = getenv('AUTH_REFRESH_REUSE_GRACE_SECONDS');
+    $prevJwt = getenv('JWT_SECRET');
+    putenv('APP_ENV=staging');
+    $_ENV['APP_ENV'] = 'staging';
+    $_SERVER['APP_ENV'] = 'staging';
+    putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS=30');
+    $_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = '30';
+    $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = '30';
+    putenv('JWT_SECRET=' . str_repeat('b', 64));
+    $_ENV['JWT_SECRET'] = str_repeat('b', 64);
+    $_SERVER['JWT_SECRET'] = str_repeat('b', 64);
+
+    try {
+        /** @var Application $strictGraceApp */
+        $strictGraceApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+        expect(static fn() => $strictGraceApp->withoutEnvLoading()->boot(RuntimeMode::Http))
+            ->toThrow(LifecycleException::class, 'AUTH_REFRESH_REUSE_GRACE_SECONDS');
+    } finally {
+        if ($prevEnv === false) {
+            putenv('APP_ENV');
+            unset($_ENV['APP_ENV'], $_SERVER['APP_ENV']);
+        } else {
+            putenv('APP_ENV=' . $prevEnv);
+            $_ENV['APP_ENV'] = $prevEnv;
+            $_SERVER['APP_ENV'] = $prevEnv;
+        }
+        if ($prevGrace === false) {
+            putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS');
+            unset($_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'], $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS']);
+        } else {
+            putenv('AUTH_REFRESH_REUSE_GRACE_SECONDS=' . $prevGrace);
+            $_ENV['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = $prevGrace;
+            $_SERVER['AUTH_REFRESH_REUSE_GRACE_SECONDS'] = $prevGrace;
+        }
+        if ($prevJwt === false) {
+            putenv('JWT_SECRET');
+            unset($_ENV['JWT_SECRET'], $_SERVER['JWT_SECRET']);
+        } else {
+            putenv('JWT_SECRET=' . $prevJwt);
+            $_ENV['JWT_SECRET'] = $prevJwt;
+            $_SERVER['JWT_SECRET'] = $prevJwt;
+        }
+    }
+
+    // 3. Challenge #6: CacheRateLimiterStore fails closed when LockProvider is unavailable (never silently unlocked)
+    $nonLockCache = new class implements \Larapix\Core\Contracts\CacheInterface {
+        public function get(string $key, mixed $default = null): mixed
+        {
+            return $default;
+        }
+
+        public function put(string $key, mixed $value, int $ttlSeconds = 3600): bool
+        {
+            return true;
+        }
+
+        public function has(string $key): bool
+        {
+            return false;
+        }
+
+        public function forget(string $key): bool
+        {
+            return true;
+        }
+
+        public function clear(): bool
+        {
+            return true;
+        }
+
+        public function remember(string $key, int $ttlSeconds, Closure $callback): mixed
+        {
+            return $callback();
+        }
+    };
+    $unlockedLimiter = new CacheRateLimiterStore($nonLockCache);
+    expect(static fn() => $unlockedLimiter->hit('test-key', 60))
+        ->toThrow(ConfigurationException::class, 'LockProvider');
+
+    // 4. Challenge #8: ScheduleRegistry fails closed when withoutOverlapping=true without LockProvider
+    $ranWithoutLock = false;
+    $noCacheScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry());
+    $noCacheScheduler->call('exclusive-job', '* * * * *', static function () use (&$ranWithoutLock): void {
+        $ranWithoutLock = true;
+    }, withoutOverlapping: true);
+    expect($noCacheScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
+        ->and($ranWithoutLock)->toBeFalse();
+
+    // With a LockProvider-backed CacheManager, withoutOverlapping executes when free and skips when locked
+    $lockCache = new CacheManager(new ConfigRepository([
+        'cache' => ['default' => 'array', 'stores' => ['array' => ['driver' => 'array']]],
+    ]), dirname(__DIR__, 2));
+    $lockedRuns = 0;
+    $lockedScheduler = new ScheduleRegistry(new NullLogger(), new ResettableRegistry(), null, $lockCache);
+    $lockedScheduler->call('exclusive-locked', '* * * * *', static function () use (&$lockedRuns): void {
+        $lockedRuns++;
+    }, withoutOverlapping: true);
+
+    /** @var \Illuminate\Contracts\Cache\LockProvider $store */
+    $store = $lockCache->store()->getStore();
+    $heldLock = $store->lock('scheduler:task:' . sha1('exclusive-locked'), 60);
+    expect($heldLock->get())->toBeTrue();
+
+    try {
+        expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe([])
+            ->and($lockedRuns)->toBe(0);
+    } finally {
+        $heldLock->release();
+    }
+
+    expect($lockedScheduler->runDue(new DateTimeImmutable('2026-12-28 12:00:00')))->toBe(['exclusive-locked'])
+        ->and($lockedRuns)->toBe(1);
+});

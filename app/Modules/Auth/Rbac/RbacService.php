@@ -92,6 +92,8 @@ final class RbacService
         int|string|null $actorUserId = null,
     ): array {
         return $this->inTransaction(function () use ($userId, $roleSlugs, $actorUserId): array {
+            $this->rbac->lockPrivilegeMutation();
+
             $credentials = $this->credentialsProvider->findCredentialsById($userId);
 
             if ($credentials === null) {
@@ -143,6 +145,8 @@ final class RbacService
     public function syncRolePermissions(string $roleSlug, array $permissionSlugs): RoleDefinition
     {
         return $this->inTransaction(function () use ($roleSlug, $permissionSlugs): RoleDefinition {
+            $this->rbac->lockPrivilegeMutation();
+
             $normalizedRole = strtolower(trim($roleSlug));
 
             if ($this->rbac->findMissingRoles([$normalizedRole]) !== []) {

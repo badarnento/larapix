@@ -16,7 +16,8 @@ return new class extends Migration {
 
         $this->schema()->table($refreshSessionsTable, static function (Blueprint $table): void {
             $table->unsignedInteger('generation')->default(1);
-            $table->timestamp('absolute_expires_at')->nullable()->index();
+            $table->timestamp('absolute_expires_at')->nullable();
+            $table->index('absolute_expires_at', 'idx_refresh_sessions_absolute_expires_at');
         });
 
         $this->schema()->create($historyTable, static function (Blueprint $table) use ($refreshSessionsTable): void {
@@ -45,6 +46,7 @@ return new class extends Migration {
         $this->schema()->dropIfExists($historyTable);
 
         $this->schema()->table($refreshSessionsTable, static function (Blueprint $table): void {
+            $table->dropIndex('idx_refresh_sessions_absolute_expires_at');
             $table->dropColumn(['generation', 'absolute_expires_at']);
         });
     }

@@ -137,7 +137,7 @@ final class AuthServiceProvider extends ServiceProvider
                 logger: $container->make(LoggerInterface::class),
                 ttlSeconds: $config->int('auth.refresh_token.ttl', 1209600),
                 maxSessions: $config->int('auth.refresh_token.max_sessions', 2),
-                reuseGraceSeconds: $config->int('auth.refresh_token.reuse_grace_seconds', 30),
+                reuseGraceSeconds: $config->int('auth.refresh_token.reuse_grace_seconds', 0),
                 maxLifetimeSeconds: $config->int('auth.refresh_token.max_lifetime', 2592000),
                 otps: $container->make(OtpRepositoryInterface::class),
             );
@@ -230,6 +230,12 @@ final class AuthServiceProvider extends ServiceProvider
         if ($isStrictEnv && $config->int('auth.refresh_token.max_lifetime', 2592000) <= 0) {
             throw new ConfigurationException(
                 'AUTH_REFRESH_MAX_LIFETIME must be a positive number of seconds outside local/testing environments.',
+            );
+        }
+
+        if ($isStrictEnv && $config->int('auth.refresh_token.reuse_grace_seconds', 0) > 10) {
+            throw new ConfigurationException(
+                'AUTH_REFRESH_REUSE_GRACE_SECONDS must not exceed 10 seconds outside local/testing environments (0 recommended per RFC 9700).',
             );
         }
 

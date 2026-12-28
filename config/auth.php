@@ -28,7 +28,7 @@ return [
         'max_lifetime' => Env::int('AUTH_REFRESH_MAX_LIFETIME', 2592000), // 30 days absolute session expiry
         'transport' => strtolower(Env::string('AUTH_REFRESH_TRANSPORT', 'cookie')), // cookie | body | both
         'max_sessions' => max(1, Env::int('AUTH_MAX_SESSIONS', 2)),
-        'reuse_grace_seconds' => max(0, Env::int('AUTH_REFRESH_REUSE_GRACE_SECONDS', 30)),
+        'reuse_grace_seconds' => max(0, Env::int('AUTH_REFRESH_REUSE_GRACE_SECONDS', 0)),
         'cookie' => [
             'name' => Env::string('AUTH_REFRESH_COOKIE_NAME', 'larapix_rt'),
             'path' => Env::string('AUTH_REFRESH_COOKIE_PATH', '/api/v1/auth'),

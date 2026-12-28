@@ -39,7 +39,6 @@ FROM dunglas/frankenphp:1-php8.4-bookworm AS frankenphp-ext-builder
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        $PHPIZE_DEPS \
         libpq-dev \
         libsqlite3-dev \
         libzip-dev; \
@@ -107,7 +106,6 @@ FROM php:8.4-fpm-bookworm AS fpm-ext-builder
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        $PHPIZE_DEPS \
         libpq-dev \
         libsqlite3-dev \
         libzip-dev; \
@@ -130,47 +128,51 @@ RUN set -eux; \
         libsqlite3-0 \
         libzip4; \
     rm -rf /var/lib/apt/lists/*; \
+    groupadd -g 1000 larapix; \
+    useradd -u 1000 -g larapix -m -s /bin/sh larapix; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
-    mkdir -p /app/storage/logs /app/storage/app /app/storage/cache /app/storage/framework/cache; \
-    chown -R www-data:www-data /app/storage
+    mkdir -p /run/php-fpm /app/storage/logs /app/storage/app /app/storage/cache /app/storage/framework/cache; \
+    chown -R larapix:larapix /run/php-fpm /app/storage
 
 COPY --from=fpm-ext-builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=fpm-ext-builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/php-fpm/production.ini /usr/local/etc/php/conf.d/98-production.ini
 COPY docker/php-fpm/opcache.ini /usr/local/etc/php/conf.d/99-opcache.ini
 COPY docker/php-fpm/www.conf /usr/local/etc/php-fpm.d/zz-larapix.conf
-COPY --from=release-source --chown=root:www-data /app /app
+COPY --from=release-source --chown=root:larapix /app /app
 
 RUN --mount=from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
     set -eux; \
     php /tmp/composer check-platform-reqs --no-dev --no-interaction; \
-    chown -R www-data:www-data /app/storage
+    chown -R larapix:larapix /app/storage
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
     HTTP_RUNTIME=fpm
 
-USER www-data
-
-EXPOSE 9000
+USER larapix
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong || exit 1
+    CMD SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET cgi-fcgi -bind -connect /run/php-fpm/php-fpm.sock | grep -q pong || exit 1
 
 CMD ["php-fpm", "-F"]
 
 # ==============================================================================
 # Stage 4c: Self-contained unprivileged Nginx companion image for PHP-FPM
 # ==============================================================================
-FROM nginx:1.27-alpine AS nginx
+FROM nginx:1.28-alpine AS nginx
 
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=release-source /app/public /app/public
 
 RUN set -eux; \
+    addgroup -g 1000 larapix; \
+    addgroup nginx larapix; \
     sed -i 's|^pid\s\+.*;|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf; \
-    mkdir -p /var/cache/nginx /var/run; \
-    chown -R nginx:nginx /var/cache/nginx
+    mkdir -p /var/cache/nginx /run/php-fpm; \
+    chown -R nginx:nginx /var/cache/nginx; \
+    chown root:larapix /run/php-fpm; \
+    chmod 0750 /run/php-fpm
 
 USER nginx
 

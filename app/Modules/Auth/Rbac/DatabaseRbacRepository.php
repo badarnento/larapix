@@ -316,6 +316,26 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         return array_values(array_unique($userIds, SORT_REGULAR));
     }
 
+    public function lockPrivilegeMutation(): void
+    {
+        $this->database->boot();
+        $connection = $this->database->connection();
+        $driver = strtolower($connection->getDriverName());
+
+        if ($driver === 'pgsql') {
+            $connection->selectOne('SELECT pg_advisory_xact_lock(716420194)');
+
+            return;
+        }
+
+        if ($driver === 'mysql') {
+            $connection->table($this->table('permissions'))
+                ->where('slug', 'roles.manage')
+                ->lockForUpdate()
+                ->first();
+        }
+    }
+
     public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int
     {
         $this->database->boot();
