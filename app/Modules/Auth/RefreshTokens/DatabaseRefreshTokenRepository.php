@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\RefreshTokens;
 
+use Illuminate\Database\Connection;
 use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Database\SchemaResolver;
 use stdClass;
 
 /**
- * Driver-aware persistence for DB-backed refresh sessions (`credentials.refresh_sessions` on pgsql).
- * One row per device session, rotated in-place with Compare-and-Swap and zero-Redis reuse grace tracking.
+ * Driver-aware persistence for DB-backed refresh sessions (`credentials.refresh_sessions`)
+ * and token replay history (`credentials.refresh_token_history`).
+ * One row per device session, rotated atomically in-place with Compare-and-Swap.
  */
 final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInterface
 {
@@ -26,10 +28,14 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         int $expiresAt,
         ?string $ipAddress = null,
         ?string $userAgent = null,
+        ?int $absoluteExpiresAt = null,
     ): RefreshTokenRecord {
         $this->database->boot();
         $now = gmdate('Y-m-d H:i:s');
-        $expiresAtSql = gmdate('Y-m-d H:i:s', $expiresAt);
+        $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($expiresAt, $absoluteExpiresAt) : $expiresAt;
+        $expiresAtSql = gmdate('Y-m-d H:i:s', $effectiveExpiresAt);
+        $absoluteExpiresAtSql = $absoluteExpiresAt !== null ? gmdate('Y-m-d H:i:s', $absoluteExpiresAt) : null;
+        $safeUserAgent = $this->normalizeUserAgent($userAgent);
 
         $id = (int) $this->database->connection()
             ->table($this->table())
@@ -41,10 +47,12 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
                 'rotated_at' => null,
                 'access_token_hash' => $accessTokenHash,
                 'expires_at' => $expiresAtSql,
+                'absolute_expires_at' => $absoluteExpiresAtSql,
+                'generation' => 1,
                 'last_used_at' => null,
                 'revoked_at' => null,
                 'ip_address' => $ipAddress,
-                'user_agent' => $userAgent,
+                'user_agent' => $safeUserAgent,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
@@ -55,9 +63,109 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             sessionId: $sessionId,
             tokenHash: $tokenHash,
             accessTokenHash: $accessTokenHash,
-            expiresAt: $expiresAt,
+            expiresAt: $effectiveExpiresAt,
             ipAddress: $ipAddress,
-            userAgent: $userAgent,
+            userAgent: $safeUserAgent,
+            absoluteExpiresAt: $absoluteExpiresAt,
+            generation: 1,
+        );
+    }
+
+    public function createWithSessionLimit(
+        int|string $userId,
+        int $maxSessions,
+        string $sessionId,
+        string $tokenHash,
+        string $accessTokenHash,
+        int $expiresAt,
+        ?int $absoluteExpiresAt = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): RefreshTokenRecord {
+        $this->database->boot();
+        $limit = max(1, $maxSessions);
+        $sessionsTable = $this->table();
+        $usersTable = $this->usersTable();
+        $safeUserAgent = $this->normalizeUserAgent($userAgent);
+
+        return $this->database->transaction(
+            function (Connection $connection) use (
+                $sessionsTable,
+                $usersTable,
+                $userId,
+                $limit,
+                $sessionId,
+                $tokenHash,
+                $accessTokenHash,
+                $expiresAt,
+                $absoluteExpiresAt,
+                $ipAddress,
+                $safeUserAgent,
+            ): RefreshTokenRecord {
+                // Serialize concurrent session creation per user on row-locking drivers
+                if ($connection->getDriverName() !== 'sqlite') {
+                    $connection->table($usersTable)->where('id', $userId)->lockForUpdate()->first();
+                }
+
+                $nowSql = gmdate('Y-m-d H:i:s');
+
+                $activeIds = $connection->table($sessionsTable)
+                    ->where('user_id', $userId)
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '>', $nowSql)
+                    ->where(static function ($query) use ($nowSql): void {
+                        $query->whereNull('absolute_expires_at')
+                            ->orWhere('absolute_expires_at', '>', $nowSql);
+                    })
+                    ->orderBy('created_at', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->pluck('id')
+                    ->all();
+
+                $excess = count($activeIds) - ($limit - 1);
+
+                if ($excess > 0) {
+                    $idsToEvict = array_slice($activeIds, 0, $excess);
+                    $connection->table($sessionsTable)
+                        ->whereIn('id', $idsToEvict)
+                        ->update([
+                            'revoked_at' => $nowSql,
+                            'updated_at' => $nowSql,
+                        ]);
+                }
+
+                $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($expiresAt, $absoluteExpiresAt) : $expiresAt;
+                $id = (int) $connection->table($sessionsTable)->insertGetId([
+                    'user_id' => $userId,
+                    'session_id' => $sessionId,
+                    'token_hash' => $tokenHash,
+                    'previous_token_hash' => null,
+                    'rotated_at' => null,
+                    'access_token_hash' => $accessTokenHash,
+                    'expires_at' => gmdate('Y-m-d H:i:s', $effectiveExpiresAt),
+                    'absolute_expires_at' => $absoluteExpiresAt !== null ? gmdate('Y-m-d H:i:s', $absoluteExpiresAt) : null,
+                    'generation' => 1,
+                    'last_used_at' => null,
+                    'revoked_at' => null,
+                    'ip_address' => $ipAddress,
+                    'user_agent' => $safeUserAgent,
+                    'created_at' => $nowSql,
+                    'updated_at' => $nowSql,
+                ]);
+
+                return new RefreshTokenRecord(
+                    id: $id,
+                    userId: $userId,
+                    sessionId: $sessionId,
+                    tokenHash: $tokenHash,
+                    accessTokenHash: $accessTokenHash,
+                    expiresAt: $effectiveExpiresAt,
+                    ipAddress: $ipAddress,
+                    userAgent: $safeUserAgent,
+                    absoluteExpiresAt: $absoluteExpiresAt,
+                    generation: 1,
+                );
+            },
         );
     }
 
@@ -85,6 +193,34 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         return $row instanceof stdClass ? $this->toRecord($row) : null;
     }
 
+    public function findByHistoricalTokenHash(string $tokenHash): ?array
+    {
+        $this->database->boot();
+        $historyTable = $this->historyTable();
+        $sessionsTable = $this->table();
+
+        $row = $this->database->connection()
+            ->table($historyTable)
+            ->join($sessionsTable, $sessionsTable . '.session_id', '=', $historyTable . '.session_id')
+            ->where($historyTable . '.token_hash', $tokenHash)
+            ->select([
+                $sessionsTable . '.*',
+                $historyTable . '.generation as history_generation',
+                $historyTable . '.consumed_at as history_consumed_at',
+            ])
+            ->first();
+
+        if (! $row instanceof stdClass) {
+            return null;
+        }
+
+        return [
+            'session' => $this->toRecord($row),
+            'generation' => (int) ($row->history_generation ?? 1),
+            'consumed_at' => $this->toTimestamp($row->history_consumed_at ?? null) ?? 0,
+        ];
+    }
+
     public function findActiveByAccessToken(
         string $sessionId,
         int|string $userId,
@@ -103,6 +239,10 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             ->where($sessionsTable . '.access_token_hash', $accessTokenHash)
             ->whereNull($sessionsTable . '.revoked_at')
             ->where($sessionsTable . '.expires_at', '>', $now)
+            ->where(static function ($query) use ($sessionsTable, $now): void {
+                $query->whereNull($sessionsTable . '.absolute_expires_at')
+                    ->orWhere($sessionsTable . '.absolute_expires_at', '>', $now);
+            })
             ->where($usersTable . '.is_active', true)
             ->select($sessionsTable . '.*')
             ->first();
@@ -120,27 +260,88 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         ?string $userAgent = null,
     ): bool {
         $this->database->boot();
-        $now = gmdate('Y-m-d H:i:s');
+        $sessionsTable = $this->table();
+        $historyTable = $this->historyTable();
+        $safeUserAgent = $this->normalizeUserAgent($userAgent);
 
-        $updated = $this->database->connection()
-            ->table($this->table())
-            ->where('session_id', $sessionId)
-            ->where('token_hash', $previousTokenHash)
-            ->whereNull('revoked_at')
-            ->where('expires_at', '>', $now)
-            ->update([
-                'previous_token_hash' => $previousTokenHash,
-                'rotated_at' => $now,
-                'token_hash' => $newTokenHash,
-                'access_token_hash' => $newAccessTokenHash,
-                'expires_at' => gmdate('Y-m-d H:i:s', $newExpiresAt),
-                'last_used_at' => $now,
-                'ip_address' => $ipAddress,
-                'user_agent' => $userAgent,
-                'updated_at' => $now,
-            ]);
+        return $this->database->transaction(
+            function (Connection $connection) use (
+                $sessionsTable,
+                $historyTable,
+                $sessionId,
+                $previousTokenHash,
+                $newTokenHash,
+                $newAccessTokenHash,
+                $newExpiresAt,
+                $ipAddress,
+                $safeUserAgent,
+            ): bool {
+                $now = time();
+                $nowSql = gmdate('Y-m-d H:i:s', $now);
 
-        return $updated === 1;
+                $currentQuery = $connection->table($sessionsTable)
+                    ->where('session_id', $sessionId)
+                    ->where('token_hash', $previousTokenHash)
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '>', $nowSql)
+                    ->where(static function ($query) use ($nowSql): void {
+                        $query->whereNull('absolute_expires_at')
+                            ->orWhere('absolute_expires_at', '>', $nowSql);
+                    });
+
+                if ($connection->getDriverName() !== 'sqlite') {
+                    $currentQuery->lockForUpdate();
+                }
+
+                $current = $currentQuery->first();
+
+                if (! $current instanceof stdClass) {
+                    return false;
+                }
+
+                $currentGeneration = (int) ($current->generation ?? 1);
+                $absoluteExpiresAt = $this->toTimestamp($current->absolute_expires_at ?? null);
+                $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($newExpiresAt, $absoluteExpiresAt) : $newExpiresAt;
+
+                if ($effectiveExpiresAt <= $now) {
+                    return false;
+                }
+
+                $updated = $connection->table($sessionsTable)
+                    ->where('session_id', $sessionId)
+                    ->where('token_hash', $previousTokenHash)
+                    ->where('generation', $currentGeneration)
+                    ->whereNull('revoked_at')
+                    ->update([
+                        'previous_token_hash' => $previousTokenHash,
+                        'rotated_at' => $nowSql,
+                        'token_hash' => $newTokenHash,
+                        'access_token_hash' => $newAccessTokenHash,
+                        'expires_at' => gmdate('Y-m-d H:i:s', $effectiveExpiresAt),
+                        'generation' => $currentGeneration + 1,
+                        'last_used_at' => $nowSql,
+                        'ip_address' => $ipAddress,
+                        'user_agent' => $safeUserAgent,
+                        'updated_at' => $nowSql,
+                    ]);
+
+                if ($updated !== 1) {
+                    return false;
+                }
+
+                $historyExpiresAt = $absoluteExpiresAt ?? $effectiveExpiresAt;
+                $connection->table($historyTable)->insert([
+                    'session_id' => $sessionId,
+                    'user_id' => $current->user_id,
+                    'token_hash' => $previousTokenHash,
+                    'generation' => $currentGeneration,
+                    'consumed_at' => $nowSql,
+                    'expires_at' => gmdate('Y-m-d H:i:s', $historyExpiresAt),
+                ]);
+
+                return true;
+            },
+        );
     }
 
     public function revokeBySessionId(string $sessionId, int|string|null $userId = null): bool
@@ -205,6 +406,10 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             ->where('user_id', $userId)
             ->whereNull('revoked_at')
             ->where('expires_at', '>', $now)
+            ->where(static function ($query) use ($now): void {
+                $query->whereNull('absolute_expires_at')
+                    ->orWhere('absolute_expires_at', '>', $now);
+            })
             ->count();
     }
 
@@ -218,6 +423,10 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             ->where('user_id', $userId)
             ->whereNull('revoked_at')
             ->where('expires_at', '>', $now)
+            ->where(static function ($query) use ($now): void {
+                $query->whereNull('absolute_expires_at')
+                    ->orWhere('absolute_expires_at', '>', $now);
+            })
             ->orderBy('created_at', 'asc')
             ->orderBy('id', 'asc')
             ->first();
@@ -230,15 +439,26 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         $this->database->boot();
         $cutoff = gmdate('Y-m-d H:i:s', time() - (max(0, $retentionDays) * 86400));
 
-        return $this->database->connection()
+        $prunedHistory = $this->database->connection()
+            ->table($this->historyTable())
+            ->where('expires_at', '<=', $cutoff)
+            ->delete();
+
+        $prunedSessions = $this->database->connection()
             ->table($this->table())
             ->where(static function ($query) use ($cutoff): void {
                 $query->where(static function ($sub) use ($cutoff): void {
                     $sub->whereNotNull('revoked_at')
                         ->where('revoked_at', '<=', $cutoff);
-                })->orWhere('expires_at', '<=', $cutoff);
+                })->orWhere('expires_at', '<=', $cutoff)
+                    ->orWhere(static function ($sub) use ($cutoff): void {
+                        $sub->whereNotNull('absolute_expires_at')
+                            ->where('absolute_expires_at', '<=', $cutoff);
+                    });
             })
             ->delete();
+
+        return $prunedSessions + $prunedHistory;
     }
 
     private function table(): string
@@ -246,9 +466,29 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
         return $this->database->table(SchemaResolver::CREDENTIALS, 'refresh_sessions');
     }
 
+    private function historyTable(): string
+    {
+        return $this->database->table(SchemaResolver::CREDENTIALS, 'refresh_token_history');
+    }
+
     private function usersTable(): string
     {
         return $this->database->table(SchemaResolver::CREDENTIALS, 'users');
+    }
+
+    private function normalizeUserAgent(?string $userAgent): ?string
+    {
+        if ($userAgent === null) {
+            return null;
+        }
+
+        $trimmed = trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $userAgent) ?? $userAgent);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, 512);
     }
 
     private function toRecord(stdClass $row): RefreshTokenRecord
@@ -271,6 +511,8 @@ final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInte
             revokedAt: $this->toTimestamp($row->revoked_at ?? null),
             ipAddress: is_string($row->ip_address ?? null) ? $row->ip_address : null,
             userAgent: is_string($row->user_agent ?? null) ? $row->user_agent : null,
+            absoluteExpiresAt: $this->toTimestamp($row->absolute_expires_at ?? null),
+            generation: (int) ($row->generation ?? 1),
         );
     }
 

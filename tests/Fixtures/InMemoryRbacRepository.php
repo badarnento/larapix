@@ -73,6 +73,24 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
         return array_values($missing);
     }
 
+    /**
+     * @var list<string>
+     */
+    private array $knownPermissions = ['roles.manage', 'users.delete', 'users.read', 'users.write'];
+
+    public function findMissingPermissions(array $slugs): array
+    {
+        $missing = [];
+
+        foreach (array_unique($slugs) as $slug) {
+            if (! in_array($slug, $this->knownPermissions, true)) {
+                $missing[] = $slug;
+            }
+        }
+
+        return array_values($missing);
+    }
+
     public function syncUserRoles(int|string $userId, array $roleSlugs): void
     {
         $valid = [];
@@ -84,6 +102,59 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
         }
 
         $this->userRoles[(string) $userId] = array_values($valid);
+    }
+
+    public function syncRolePermissions(string $roleSlug, array $permissionSlugs): void
+    {
+        if (! isset($this->roles[$roleSlug]) || ! $this->roles[$roleSlug]->isActive) {
+            return;
+        }
+
+        $existing = $this->roles[$roleSlug];
+        $valid = array_values(array_unique(array_filter(
+            $permissionSlugs,
+            fn(string $slug): bool => in_array($slug, $this->knownPermissions, true),
+        )));
+        sort($valid);
+
+        $this->roles[$roleSlug] = new RoleDefinition(
+            id: $existing->id,
+            name: $existing->name,
+            slug: $existing->slug,
+            description: $existing->description,
+            isActive: $existing->isActive,
+            permissions: $valid,
+        );
+    }
+
+    public function getUserIdsForRole(string $roleSlug): array
+    {
+        $ids = [];
+
+        foreach ($this->userRoles as $userId => $roles) {
+            if (in_array($roleSlug, $roles, true)) {
+                $ids[] = is_int($userId) ? $userId : (ctype_digit($userId) ? (int) $userId : $userId);
+            }
+        }
+
+        return $ids;
+    }
+
+    public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int
+    {
+        $count = 0;
+
+        foreach (array_keys($this->userRoles) as $userId) {
+            if ($excludingUserId !== null && $userId === (string) $excludingUserId) {
+                continue;
+            }
+
+            if (in_array($permissionSlug, $this->getPermissionsForUser($userId), true)) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     public function assignRoleToUser(int|string $userId, string $roleSlug): void
@@ -116,9 +187,9 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
                 id: 2,
                 name: 'Standard User',
                 slug: 'user',
-                description: 'Least-privilege standard API user',
+                description: 'Least-privilege standard API user (self-service via /api/v1/auth/me)',
                 isActive: true,
-                permissions: ['users.read'],
+                permissions: [],
             ),
         ];
     }

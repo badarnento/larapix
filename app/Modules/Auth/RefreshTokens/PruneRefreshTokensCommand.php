@@ -21,8 +21,8 @@ final class PruneRefreshTokensCommand extends Command
     protected function configure(): void
     {
         $this
-            ->setDescription('Prune expired and revoked refresh tokens older than the retention window')
-            ->addOption('days', 'd', InputOption::VALUE_REQUIRED, 'Retention window in days (0 prunes all expired/revoked tokens immediately)', '30');
+            ->setDescription('Prune expired/revoked refresh sessions, token history, and expired OTP records')
+            ->addOption('days', 'd', InputOption::VALUE_REQUIRED, 'Retention window in days (0 prunes all expired/revoked records immediately)', '30');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int

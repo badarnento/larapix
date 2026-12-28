@@ -42,18 +42,46 @@ final class CacheClearCommand extends Command
         $cacheDir = $this->app->storagePath('cache');
 
         if (is_dir($cacheDir)) {
-            $files = glob($cacheDir . '/*') ?: [];
-
-            foreach ($files as $file) {
-                if (is_file($file) && basename($file) !== '.gitkeep') {
-                    unlink($file);
-                    $removed++;
-                }
-            }
+            $removed += $this->purgeDirectory($cacheDir, preserveRoot: true);
         }
 
         $output->writeln(sprintf('<info>Cleared %d cache artifact(s).</info>', $removed));
 
         return Command::SUCCESS;
+    }
+
+    private function purgeDirectory(string $directory, bool $preserveRoot): int
+    {
+        $removed = 0;
+        $entries = scandir($directory);
+
+        if ($entries === false) {
+            return 0;
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+
+            if ($preserveRoot && $entry === '.gitkeep') {
+                continue;
+            }
+
+            $path = $directory . '/' . $entry;
+
+            if (is_dir($path) && ! is_link($path)) {
+                $removed += $this->purgeDirectory($path, preserveRoot: false);
+                @rmdir($path);
+
+                continue;
+            }
+
+            if ((is_file($path) || is_link($path)) && @unlink($path)) {
+                $removed++;
+            }
+        }
+
+        return $removed;
     }
 }

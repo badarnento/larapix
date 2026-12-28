@@ -10,11 +10,11 @@ Larapix ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and
 | --- | --- | --- |
 | `vendor-base` | `composer:2` | Installs locked `--no-dev` Composer dependencies with BuildKit cache mount (shared across all targets). |
 | `release-source` | `vendor-base` | Copies allowlisted release files (`app`, `bootstrap`, `config`, `core`, `database`, `extensions`, `public`, `routes`, `artisan`, `Caddyfile`, `preload.php`) and builds an authoritative classmap autoloader. Never copies `.env`, `tests/`, or `docs/`. |
-| `frankenphp-ext-builder` | `dunglas/frankenphp:1-php8.4-bookworm` | Compiles `pdo_sqlite`, `pdo_pgsql`, `pdo_mysql`, `opcache`, `zip`, `pcntl` against the exact FrankenPHP ABI. |
-| **`frankenphp`** (final) | `dunglas/frankenphp:1-php8.4-bookworm` | Non-root user (`larapix`), `php.ini-production` + `98-production.ini` (`display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, `expose_php=Off`), OPcache + JIT + preload, `composer check-platform-reqs --no-dev`, persistent worker pool (`FRANKENPHP_WORKERS=1..N`), HTTP healthcheck. |
-| `fpm-ext-builder` | `php:8.4-fpm-bookworm` | Compiles native PDO/OPcache/zip extensions against the PHP-FPM ABI. |
-| **`php-fpm`** (final) | `php:8.4-fpm-bookworm` | Non-root user (`www-data`), `php.ini-production` + `98-production.ini`, tuned `www.conf`, OPcache + JIT + preload, fail-fast platform check, FastCGI `/fpm-ping` healthcheck. |
-| **`nginx`** (final) | `nginx:1.27-alpine` | Self-contained unprivileged `nginx` companion packaging `public/` from `release-source` and forwarding PHP requests to `php-fpm:9000`. |
+| `frankenphp-ext-builder` | `dunglas/frankenphp:1-php8.4-bookworm` | Compiles `pdo_sqlite`, `pdo_pgsql`, `pdo_mysql`, `opcache`, `zip`, `pcntl`, and `redis` (`ext-redis`) against the exact FrankenPHP ABI. |
+| **`frankenphp`** (final) | `dunglas/frankenphp:1-php8.4-bookworm` | Non-root user (`larapix`), removes non-worker `public/index.php`, `php.ini-production` + `98-production.ini` (4 MB body/upload defaults, 256M memory, 60s timeout), `Caddyfile` with `*.php` block + `request_body.max_size` + server timeouts, OPcache + JIT + preload, persistent worker pool (`FRANKENPHP_WORKERS=1..N`), HTTP healthcheck. |
+| `fpm-ext-builder` | `php:8.4-fpm-bookworm` | Compiles native PDO/OPcache/zip and `redis` (`ext-redis`) extensions against the PHP-FPM ABI. |
+| **`php-fpm`** (final) | `php:8.4-fpm-bookworm` | Non-root user (`www-data`), `php.ini-production` + `98-production.ini`, tuned `www.conf` (`request_terminate_timeout = 65s`), OPcache + JIT + preload, fail-fast platform check, FastCGI `/fpm-ping` healthcheck. |
+| **`nginx`** (final) | `nginx:1.27-alpine` | Self-contained unprivileged `nginx` companion (`client_max_body_size 4M`, read-only `/etc/nginx/conf.d` and `/app/public`) forwarding exclusively `/index.php` to `php-fpm:9000` over the dedicated internal `fpm` network. |
 
 ---
 
@@ -57,7 +57,7 @@ docker compose exec frankenphp php artisan auth:create-admin --email=admin@examp
 
 > **Release-Safe Storage Separation**: [docker-compose.yml](../docker-compose.yml) mounts only durable data volumes (`larapix_logs:/app/storage/logs` and `larapix_app_data:/app/storage/app`). `/app/storage/framework/cache` stays private and ephemeral per container release (and can also be redirected via `LARAPIX_CACHE_PATH`), preventing stale `config.php`, `modules.php`, or `routes.php` caches from leaking across deployments.
 >
-> **Redis Extension Note**: The `redis` Compose profile starts a Redis server container. Enabling `FEATURE_REDIS=true` additionally requires compiling or installing `ext-redis` (`phpredis`) in the application image.
+> **Redis Extension Note**: Both Docker builder stages include `ext-redis` (`phpredis`), while `FEATURE_REDIS` remains `false` by default (zero runtime overhead until enabled). Pair `FEATURE_REDIS=true` with `RATE_LIMIT_STORE=redis` for atomic Lua distributed rate limiting across multiple replicas.
 
 ## 3. Production Workflow
 
@@ -69,7 +69,7 @@ docker compose --env-file "$RELEASE_ENV" -f docker-compose.yml -f docker-compose
 
 Use the same files, profiles and environment for subsequent `exec frankenphp php artisan migrate` and `exec frankenphp php artisan db:seed`. Select `--profile fpm` for Nginx and FPM or add `--profile redis` for Redis. A fresh database needs migrations before authenticated traffic. A password change on an existing PostgreSQL volume also requires rotating the database role credential.
 
-The override selects the `larapix-production` project, forces production mode, disables debug, and defaults `CORS_ALLOWED_ORIGINS` to empty (fail-closed, never inheriting the development `*` wildcard). Compose rejects missing application, JWT, URL or database settings. Redis refuses startup without its password. Only PHP and the data services join the internal data network. PostgreSQL and Redis have no host mappings. The development file publishes PostgreSQL to loopback and uses local-only credentials. Neither workflow publishes Redis. PHP and Nginx run as non-root users. Terminate public TLS at the ingress and route to the loopback HTTP port, or attach your ingress to the web network.
+The override selects the `larapix-production` project, forces production mode, disables debug, and defaults `CORS_ALLOWED_ORIGINS` to empty (fail-closed, never inheriting the development `*` wildcard). Compose rejects missing application, JWT, URL or database settings. Redis refuses startup without its password. Only PHP and the data services join the internal `data` network, while `nginx` ↔ `php-fpm` communicate over a dedicated internal `fpm` network (`php-fpm` is detached from `default`). PostgreSQL and Redis have no host mappings. The development file publishes PostgreSQL to loopback and uses local-only credentials. Neither workflow publishes Redis. PHP and Nginx run as non-root users. Terminate public TLS at the ingress and route to the loopback HTTP port, or attach your ingress to the web network.
 
 PostgreSQL and Redis have service health checks. Nginx waits for FPM. PHP connects to the data services lazily. Route production traffic using `/api/v1/health/ready` with the database check enabled. The built-in container health checks measure liveness.
 

@@ -92,6 +92,26 @@ final class CacheManager implements CacheInterface
     }
 
     /**
+     * Returns the configured filesystem path for a file-backed cache store, or null if not file-backed.
+     */
+    public function fileStorePath(?string $name = null): ?string
+    {
+        $storeName = $name ?? $this->config->string('cache.default', 'file');
+        $stores = $this->config->array('cache.stores', []);
+        $storeConfig = $stores[$storeName] ?? null;
+
+        if (! is_array($storeConfig) || ($storeConfig['driver'] ?? null) !== 'file') {
+            return null;
+        }
+
+        $rawPath = is_string($storeConfig['path'] ?? null) ? $storeConfig['path'] : 'storage/cache';
+
+        return str_starts_with($rawPath, '/')
+            ? $rawPath
+            : rtrim($this->basePath, '/') . '/' . ltrim($rawPath, '/');
+    }
+
+    /**
      * @param  array<array-key, mixed>  $storeConfig
      */
     private function createFileStore(array $storeConfig): FileStore
@@ -101,10 +121,15 @@ final class CacheManager implements CacheInterface
             ? $rawPath
             : rtrim($this->basePath, '/') . '/' . ltrim($rawPath, '/');
 
-        if (! is_dir($path)) {
-            mkdir($path, 0775, true);
+        if (! is_dir($path) && ! @mkdir($path, 0750, true) && ! is_dir($path)) {
+            throw new ConfigurationException(sprintf('Unable to create cache directory "%s".', $path));
         }
 
-        return new FileStore(new Filesystem(), $path);
+        return new FileStore(
+            files: new Filesystem(),
+            directory: $path,
+            filePermission: null,
+            serializableClasses: false,
+        );
     }
 }

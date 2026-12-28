@@ -19,20 +19,28 @@ final class EnvFileWriter
         $envPath = rtrim($basePath, '/') . '/.env';
         $examplePath = rtrim($basePath, '/') . '/.env.example';
 
-        if (! is_file($envPath)) {
-            if (is_file($examplePath)) {
-                copy($examplePath, $envPath);
-            } else {
-                file_put_contents($envPath, '');
+        $contents = '';
+
+        if (is_file($envPath)) {
+            $read = file_get_contents($envPath);
+
+            if ($read === false) {
+                $output->writeln(sprintf('<error>Unable to read "%s".</error>', $envPath));
+
+                return Command::FAILURE;
             }
-        }
 
-        $contents = file_get_contents($envPath);
+            $contents = $read;
+        } elseif (is_file($examplePath)) {
+            $read = file_get_contents($examplePath);
 
-        if ($contents === false) {
-            $output->writeln(sprintf('<error>Unable to read "%s".</error>', $envPath));
+            if ($read === false) {
+                $output->writeln(sprintf('<error>Unable to read "%s".</error>', $examplePath));
 
-            return Command::FAILURE;
+                return Command::FAILURE;
+            }
+
+            $contents = $read;
         }
 
         $pattern = '/^' . preg_quote($envKey, '/') . '=(.*)$/m';
@@ -54,14 +62,62 @@ final class EnvFileWriter
                 return Command::FAILURE;
             }
 
-            file_put_contents($envPath, $updated, LOCK_EX);
+            $nextContents = $updated;
         } else {
             $suffix = ($contents !== '' && ! str_ends_with($contents, "\n")) ? "\n" : '';
-            file_put_contents($envPath, $contents . $suffix . $envKey . '=' . $value . "\n", LOCK_EX);
+            $nextContents = $contents . $suffix . $envKey . '=' . $value . "\n";
+        }
+
+        if (! self::writeAtomically($envPath, $nextContents)) {
+            $output->writeln(sprintf('<error>Failed to securely write "%s".</error>', $envPath));
+
+            return Command::FAILURE;
         }
 
         $output->writeln(sprintf('<info>%s set successfully in .env.</info>', $envKey));
 
         return Command::SUCCESS;
+    }
+
+    private static function writeAtomically(string $envPath, string $contents): bool
+    {
+        $temp = $envPath . '.tmp.' . bin2hex(random_bytes(8));
+        $handle = @fopen($temp, 'xb');
+
+        if ($handle === false) {
+            return false;
+        }
+
+        $ok = false;
+
+        try {
+            if (! @chmod($temp, 0600)) {
+                return false;
+            }
+
+            $written = fwrite($handle, $contents);
+
+            if ($written === false || $written !== strlen($contents) || ! fflush($handle)) {
+                return false;
+            }
+
+            $ok = true;
+        } finally {
+            fclose($handle);
+
+            if (! $ok) {
+                @unlink($temp);
+            }
+        }
+
+        if (! @rename($temp, $envPath)) {
+            @unlink($temp);
+
+            return false;
+        }
+
+        @chmod($envPath, 0600);
+
+        return true;
     }
 }

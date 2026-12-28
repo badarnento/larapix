@@ -10,9 +10,11 @@ use Larapix\Core\Application\ConfigLoader;
 use Larapix\Core\Application\RuntimeConfigValidator;
 use Larapix\Core\Http\Router;
 use LogicException;
+use RuntimeException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 final class OptimizeCommand extends Command
 {
@@ -37,9 +39,10 @@ final class OptimizeCommand extends Command
 
         $cacheDir = $this->app->cachePath();
 
-        if (! is_dir($cacheDir)) {
-            mkdir($cacheDir, 0775, true);
+        if (! is_dir($cacheDir) && ! @mkdir($cacheDir, 0750, true) && ! is_dir($cacheDir)) {
+            throw new RuntimeException(sprintf('Unable to create cache directory "%s".', $cacheDir));
         }
+        @chmod($cacheDir, 0750);
 
         $configCache = $this->app->cachePath('config.php');
         $modulesCache = $this->app->moduleCachePath($freshConfig);
@@ -85,15 +88,73 @@ final class OptimizeCommand extends Command
      */
     private function writePhpCache(string $targetPath, array $payload): void
     {
+        $this->assertExportable($payload);
+
         $directory = dirname($targetPath);
 
-        if (! is_dir($directory)) {
-            mkdir($directory, 0775, true);
+        if (! is_dir($directory) && ! @mkdir($directory, 0750, true) && ! is_dir($directory)) {
+            throw new RuntimeException(sprintf('Unable to create cache directory "%s".', $directory));
         }
 
+        @chmod($directory, 0750);
+
         $content = "<?php\n\ndeclare(strict_types=1);\n\nreturn " . var_export($payload, true) . ";\n";
-        $temp = $targetPath . '.tmp.' . bin2hex(random_bytes(4));
-        file_put_contents($temp, $content, LOCK_EX);
-        rename($temp, $targetPath);
+        $temp = $targetPath . '.tmp.' . bin2hex(random_bytes(8));
+
+        // Create temporary file with restrictive 0600 permissions before writing secrets
+        $handle = @fopen($temp, 'xb');
+
+        if ($handle === false) {
+            throw new RuntimeException(sprintf('Unable to create temporary cache file "%s".', $temp));
+        }
+
+        try {
+            if (! @chmod($temp, 0600)) {
+                throw new RuntimeException(sprintf('Unable to secure temporary cache file permissions for "%s".', $temp));
+            }
+
+            $written = fwrite($handle, $content);
+
+            if ($written === false || $written !== strlen($content) || ! fflush($handle)) {
+                throw new RuntimeException(sprintf('Failed to write cache payload to "%s".', $temp));
+            }
+        } catch (Throwable $exception) {
+            fclose($handle);
+            @unlink($temp);
+
+            throw $exception;
+        }
+
+        fclose($handle);
+
+        if (! @rename($temp, $targetPath)) {
+            @unlink($temp);
+
+            throw new RuntimeException(sprintf('Failed to atomically publish cache file "%s".', $targetPath));
+        }
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $payload
+     */
+    private function assertExportable(array $payload, string $path = ''): void
+    {
+        foreach ($payload as $key => $value) {
+            $current = $path === '' ? (string) $key : $path . '.' . (string) $key;
+
+            if (is_array($value)) {
+                $this->assertExportable($value, $current);
+
+                continue;
+            }
+
+            if ($value !== null && ! is_scalar($value)) {
+                throw new RuntimeException(sprintf(
+                    'Configuration value at "%s" (%s) cannot be safely exported into PHP cache.',
+                    $current,
+                    get_debug_type($value),
+                ));
+            }
+        }
     }
 }

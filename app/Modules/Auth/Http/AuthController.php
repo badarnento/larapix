@@ -10,6 +10,7 @@ use App\Modules\Auth\IssuedToken;
 use App\Modules\Auth\LoginService;
 use App\Modules\Auth\Otp\OtpException;
 use App\Modules\Auth\Otp\TurnstileException;
+use App\Modules\Auth\Rbac\AdminLockoutException;
 use App\Modules\Auth\Rbac\RbacService;
 use App\Modules\Auth\Rbac\RoleDefinition;
 use App\Modules\Auth\Rbac\RoleNotFoundException;
@@ -117,6 +118,13 @@ final class AuthController
                 otp: is_string($data['otp'] ?? null) ? $data['otp'] : '',
                 ipAddress: $request->request()->ip(),
                 userAgent: $request->request()->userAgent(),
+                turnstileToken: is_string($data['turnstile_token'] ?? null) ? $data['turnstile_token'] : null,
+            );
+        } catch (TurnstileException $exception) {
+            return ApiResponse::error(
+                message: $exception->getMessage(),
+                status: Response::HTTP_BAD_REQUEST,
+                requestId: $this->context->requestId(),
             );
         } catch (OtpException $exception) {
             return ApiResponse::error(
@@ -282,7 +290,17 @@ final class AuthController
         $roleSlugs = array_values(array_filter($rawRoles, 'is_string'));
 
         try {
-            $result = $this->rbac->syncUserRoles((int) $id, $roleSlugs);
+            $result = $this->rbac->syncUserRoles(
+                userId: (int) $id,
+                roleSlugs: $roleSlugs,
+                actorUserId: $this->context->user()?->getAuthIdentifier(),
+            );
+        } catch (AdminLockoutException $exception) {
+            return ApiResponse::error(
+                message: $exception->getMessage(),
+                status: Response::HTTP_CONFLICT,
+                requestId: $this->context->requestId(),
+            );
         } catch (RoleNotFoundException $exception) {
             return ApiResponse::error(
                 message: $exception->getMessage(),

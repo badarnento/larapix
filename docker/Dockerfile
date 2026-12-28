@@ -39,11 +39,14 @@ FROM dunglas/frankenphp:1-php8.4-bookworm AS frankenphp-ext-builder
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
+        $PHPIZE_DEPS \
         libpq-dev \
         libsqlite3-dev \
         libzip-dev; \
     docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql opcache zip pcntl; \
-    rm -rf /var/lib/apt/lists/*
+    pecl install redis; \
+    docker-php-ext-enable redis; \
+    rm -rf /var/lib/apt/lists/* /tmp/pear
 
 # ==============================================================================
 # Stage 4a: Slim production FrankenPHP image (Persistent Worker Mode)
@@ -73,8 +76,10 @@ COPY --from=release-source --chown=root:larapix /app /app
 COPY --chmod=0755 docker/frankenphp/entrypoint.sh /usr/local/bin/larapix-entrypoint
 
 # Verify PHP platform requirements against final runtime without retaining Composer binary
+# Remove non-worker public/index.php so FrankenPHP exclusively serves via worker.php
 RUN --mount=from=composer:2,source=/usr/bin/composer,target=/tmp/composer \
     set -eux; \
+    rm -f /app/public/index.php; \
     php /tmp/composer check-platform-reqs --no-dev --no-interaction; \
     chown -R larapix:larapix /app/storage
 
@@ -102,11 +107,14 @@ FROM php:8.4-fpm-bookworm AS fpm-ext-builder
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
+        $PHPIZE_DEPS \
         libpq-dev \
         libsqlite3-dev \
         libzip-dev; \
     docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql opcache zip; \
-    rm -rf /var/lib/apt/lists/*
+    pecl install redis; \
+    docker-php-ext-enable redis; \
+    rm -rf /var/lib/apt/lists/* /tmp/pear
 
 # ==============================================================================
 # Stage 4b: Slim production PHP-FPM image
@@ -162,7 +170,7 @@ COPY --from=release-source /app/public /app/public
 RUN set -eux; \
     sed -i 's|^pid\s\+.*;|pid /tmp/nginx.pid;|' /etc/nginx/nginx.conf; \
     mkdir -p /var/cache/nginx /var/run; \
-    chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d /app/public
+    chown -R nginx:nginx /var/cache/nginx
 
 USER nginx
 

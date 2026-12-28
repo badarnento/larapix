@@ -50,6 +50,7 @@ final class QueueExtension extends AbstractExtension
                 dispatcher: $container->make(QueueDispatcherInterface::class),
                 resettables: $context->resettables(),
                 logger: $container->make(LoggerInterface::class),
+                container: $container,
             );
         });
     }

@@ -16,5 +16,12 @@ interface RedisClientInterface
 
     public function ping(): bool;
 
+    /**
+     * Executes an atomic server-side Lua script via Redis EVAL.
+     *
+     * @param  list<int|string>  $args
+     */
+    public function evalScript(string $script, array $args = [], int $numKeys = 0): mixed;
+
     public function disconnect(): void;
 }

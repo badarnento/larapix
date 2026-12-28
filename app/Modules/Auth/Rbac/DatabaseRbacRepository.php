@@ -31,8 +31,8 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         ],
         'user' => [
             'name' => 'Standard User',
-            'description' => 'Least-privilege standard API user',
-            'permissions' => ['users.read'],
+            'description' => 'Least-privilege standard API user (self-service via /api/v1/auth/me)',
+            'permissions' => [],
         ],
     ];
 
@@ -175,17 +175,47 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
     }
 
     /**
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    public function findMissingPermissions(array $slugs): array
+    {
+        $this->database->boot();
+        $normalized = array_values(array_unique($slugs));
+
+        if ($normalized === []) {
+            return [];
+        }
+
+        $found = $this->database->connection()
+            ->table($this->table('permissions'))
+            ->whereIn('slug', $normalized)
+            ->pluck('slug')
+            ->all();
+
+        $foundStrings = array_values(array_filter($found, 'is_string'));
+
+        return array_values(array_diff($normalized, $foundStrings));
+    }
+
+    /**
      * @param  list<string>  $roleSlugs
      */
     public function syncUserRoles(int|string $userId, array $roleSlugs): void
     {
         $this->database->boot();
+        $usersTable = $this->table('users');
         $rolesTable = $this->table('roles');
         $userRolesTable = $this->table('user_roles');
         $normalized = array_values(array_unique($roleSlugs));
 
         $this->database->transaction(
-            static function (Connection $connection) use ($rolesTable, $userRolesTable, $userId, $normalized): void {
+            static function (Connection $connection) use ($usersTable, $rolesTable, $userRolesTable, $userId, $normalized): void {
+                // Serialize concurrent role updates for the same user on drivers supporting row locks
+                if ($connection->getDriverName() !== 'sqlite') {
+                    $connection->table($usersTable)->where('id', $userId)->lockForUpdate()->first();
+                }
+
                 $now = gmdate('Y-m-d H:i:s');
 
                 $roleIds = $normalized !== []
@@ -212,6 +242,106 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         );
     }
 
+    /**
+     * @param  list<string>  $permissionSlugs
+     */
+    public function syncRolePermissions(string $roleSlug, array $permissionSlugs): void
+    {
+        $this->database->boot();
+        $rolesTable = $this->table('roles');
+        $permissionsTable = $this->table('permissions');
+        $rolePermissionsTable = $this->table('role_permissions');
+        $normalized = array_values(array_unique($permissionSlugs));
+
+        $this->database->transaction(
+            static function (Connection $connection) use ($rolesTable, $permissionsTable, $rolePermissionsTable, $roleSlug, $normalized): void {
+                $roleQuery = $connection->table($rolesTable)->where('slug', $roleSlug)->where('is_active', true);
+
+                if ($connection->getDriverName() !== 'sqlite') {
+                    $roleQuery->lockForUpdate();
+                }
+
+                $roleId = $roleQuery->value('id');
+
+                if ($roleId === null) {
+                    return;
+                }
+
+                $now = gmdate('Y-m-d H:i:s');
+
+                $permissionIds = $normalized !== []
+                    ? $connection->table($permissionsTable)
+                        ->whereIn('slug', $normalized)
+                        ->pluck('id')
+                        ->all()
+                    : [];
+
+                $connection->table($rolePermissionsTable)
+                    ->where('role_id', (int) $roleId)
+                    ->delete();
+
+                foreach ($permissionIds as $permissionId) {
+                    $connection->table($rolePermissionsTable)->insert([
+                        'role_id' => (int) $roleId,
+                        'permission_id' => (int) $permissionId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+            },
+        );
+    }
+
+    public function getUserIdsForRole(string $roleSlug): array
+    {
+        $this->database->boot();
+        $rolesTable = $this->table('roles');
+        $userRolesTable = $this->table('user_roles');
+
+        $rows = $this->database->connection()
+            ->table($userRolesTable)
+            ->join($rolesTable, $rolesTable . '.id', '=', $userRolesTable . '.role_id')
+            ->where($rolesTable . '.slug', $roleSlug)
+            ->pluck($userRolesTable . '.user_id')
+            ->all();
+
+        $userIds = [];
+
+        foreach ($rows as $id) {
+            if (is_int($id) || is_string($id)) {
+                $userIds[] = is_string($id) && ctype_digit($id) ? (int) $id : $id;
+            }
+        }
+
+        return array_values(array_unique($userIds, SORT_REGULAR));
+    }
+
+    public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int
+    {
+        $this->database->boot();
+        $usersTable = $this->table('users');
+        $userRolesTable = $this->table('user_roles');
+        $rolesTable = $this->table('roles');
+        $rolePermissionsTable = $this->table('role_permissions');
+        $permissionsTable = $this->table('permissions');
+
+        $query = $this->database->connection()
+            ->table($usersTable)
+            ->join($userRolesTable, $userRolesTable . '.user_id', '=', $usersTable . '.id')
+            ->join($rolesTable, $rolesTable . '.id', '=', $userRolesTable . '.role_id')
+            ->join($rolePermissionsTable, $rolePermissionsTable . '.role_id', '=', $rolesTable . '.id')
+            ->join($permissionsTable, $permissionsTable . '.id', '=', $rolePermissionsTable . '.permission_id')
+            ->where($usersTable . '.is_active', true)
+            ->where($rolesTable . '.is_active', true)
+            ->where($permissionsTable . '.slug', $permissionSlug);
+
+        if ($excludingUserId !== null) {
+            $query->where($usersTable . '.id', '!=', $excludingUserId);
+        }
+
+        return (int) $query->distinct()->count($usersTable . '.id');
+    }
+
     public function assignRoleToUser(int|string $userId, string $roleSlug): void
     {
         $this->database->boot();
@@ -228,17 +358,8 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
             return;
         }
 
-        $exists = $connection->table($userRolesTable)
-            ->where('user_id', $userId)
-            ->where('role_id', (int) $roleId)
-            ->exists();
-
-        if ($exists) {
-            return;
-        }
-
         $now = gmdate('Y-m-d H:i:s');
-        $connection->table($userRolesTable)->insert([
+        $connection->table($userRolesTable)->insertOrIgnore([
             'user_id' => $userId,
             'role_id' => (int) $roleId,
             'created_at' => $now,

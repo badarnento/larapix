@@ -481,7 +481,6 @@ final class Application implements ApplicationInterface
                 context: $this->container->make(RequestContext::class),
                 resettables: $this->resettables,
                 globalMiddleware: [
-                    TrustedProxiesMiddleware::class,
                     SecurityHeadersMiddleware::class,
                     CorsMiddleware::class,
                 ],
@@ -552,6 +551,7 @@ final class Application implements ApplicationInterface
             return;
         }
 
+        TrustedProxiesMiddleware::configureFromConfig($this->config);
         $this->loadRoutes($this->container->make(Router::class), useCache: true);
     }
 

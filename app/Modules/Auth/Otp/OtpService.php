@@ -15,6 +15,8 @@ use Throwable;
  */
 final class OtpService
 {
+    private ?string $dummyHash = null;
+
     public function __construct(
         private readonly OtpRepositoryInterface $otps,
         private readonly OtpDeliveryInterface $delivery,
@@ -44,32 +46,31 @@ final class OtpService
         $emailHash = hash('sha256', $normalizedEmail);
         $now = time();
 
-        $existing = $this->otps->findByEmailHash($emailHash);
-
-        if ($existing !== null && ! $existing->isExpired($now) && $existing->isResendRateLimited($now)) {
-            throw OtpException::rateLimited();
-        }
-
         $ttl = max(60, $this->ttlSeconds);
         $cooldown = max(10, $this->resendCooldownSeconds);
         $code = (string) random_int(100000, 999999);
         $otpHash = $this->hasher->hash($code);
 
-        $this->otps->upsert(
+        $issued = $this->otps->issueIfAllowed(
             emailHash: $emailHash,
             otpHash: $otpHash,
             expiresAt: $now + $ttl,
             resendAvailableAt: $now + $cooldown,
+            now: $now,
         );
+
+        if (! $issued) {
+            throw OtpException::rateLimited();
+        }
 
         try {
             $this->delivery->send($normalizedEmail, $code, $ttl, $recipientName);
         } catch (ConfigurationException $exception) {
-            $this->otps->deleteByEmailHash($emailHash);
+            $this->otps->deleteIfHashMatches($emailHash, $otpHash);
 
             throw $exception;
         } catch (Throwable $exception) {
-            $this->otps->deleteByEmailHash($emailHash);
+            $this->otps->deleteIfHashMatches($emailHash, $otpHash);
             $this->logger->error('Failed to deliver login OTP.', [
                 'error' => $exception->getMessage(),
             ]);
@@ -93,28 +94,36 @@ final class OtpService
         $record = $this->otps->findByEmailHash($emailHash);
 
         if ($record === null) {
+            // Perform a constant-cost dummy verification to avoid leaking whether a pending OTP exists
+            $this->hasher->verify(trim($code), $this->dummyOtpHash());
+
             throw OtpException::invalidOrExpired();
         }
 
         if ($record->isExpired()) {
-            $this->otps->deleteByEmailHash($emailHash);
+            $this->otps->deleteIfHashMatches($emailHash, $record->otpHash);
+            $this->hasher->verify(trim($code), $this->dummyOtpHash());
 
             throw OtpException::invalidOrExpired();
         }
 
         // Count attempts before comparing so parallel guesses cannot bypass maxAttempts
         $maxAttempts = max(1, $this->maxAttempts);
-        $attempts = $this->otps->incrementAttempts($emailHash);
+        $attempts = $this->otps->incrementAttempts($emailHash, $record->otpHash);
+
+        if ($attempts === 0) {
+            throw OtpException::invalidOrExpired();
+        }
 
         if ($attempts > $maxAttempts) {
-            $this->otps->deleteByEmailHash($emailHash);
+            $this->otps->deleteIfHashMatches($emailHash, $record->otpHash);
 
             throw OtpException::tooManyAttempts();
         }
 
         if (! $this->hasher->verify(trim($code), $record->otpHash)) {
             if ($attempts >= $maxAttempts) {
-                $this->otps->deleteByEmailHash($emailHash);
+                $this->otps->deleteIfHashMatches($emailHash, $record->otpHash);
 
                 throw OtpException::tooManyAttempts();
             }
@@ -125,5 +134,14 @@ final class OtpService
         if (! $this->otps->consumeIfHashMatches($emailHash, $record->otpHash)) {
             throw OtpException::invalidOrExpired();
         }
+    }
+
+    private function dummyOtpHash(): string
+    {
+        if ($this->dummyHash === null) {
+            $this->dummyHash = $this->hasher->hash('000000');
+        }
+
+        return $this->dummyHash;
     }
 }

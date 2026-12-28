@@ -7,6 +7,7 @@ namespace App\Modules\Auth\RefreshTokens;
 use App\Modules\Auth\AuthIdentity;
 use App\Modules\Auth\InvalidCredentialsException;
 use App\Modules\Auth\IssuedToken;
+use App\Modules\Auth\Otp\OtpRepositoryInterface;
 use App\Modules\Auth\RbacRepositoryInterface;
 use App\Modules\Auth\TokenIssuerInterface;
 use App\Modules\Auth\UserCredentialsProviderInterface;
@@ -14,9 +15,9 @@ use Larapix\Core\Application\Uuid;
 use Psr\Log\LoggerInterface;
 
 /**
- * DB-backed refresh session lifecycle with in-place CAS rotation,
- * configurable concurrent session limit (evicting oldest), stateful access-token binding,
- * zero-Redis reuse detection with configurable grace window, and expired-Bearer logout.
+ * DB-backed refresh session lifecycle with in-place CAS rotation, full-family token history
+ * replay detection, bounded absolute session lifetime, atomic concurrent session limit,
+ * stateful access-token binding, and expired-Bearer logout.
  */
 final class RefreshTokenService
 {
@@ -29,6 +30,8 @@ final class RefreshTokenService
         private readonly int $ttlSeconds = 1209600,
         private readonly int $maxSessions = 2,
         private readonly int $reuseGraceSeconds = 30,
+        private readonly int $maxLifetimeSeconds = 2592000,
+        private readonly ?OtpRepositoryInterface $otps = null,
     ) {}
 
     public function createSession(
@@ -36,37 +39,34 @@ final class RefreshTokenService
         ?string $ipAddress = null,
         ?string $userAgent = null,
     ): IssuedToken {
+        $now = time();
         $ttl = max(300, $this->ttlSeconds);
         $maxSessions = max(1, $this->maxSessions);
-
-        // Enforce concurrent session limit: evict oldest active sessions before creating the new one
-        while ($this->refreshTokens->countActiveForUser($identity->id) >= $maxSessions) {
-            $oldest = $this->refreshTokens->findOldestActiveForUser($identity->id);
-
-            if ($oldest === null) {
-                break;
-            }
-
-            $this->refreshTokens->revokeBySessionId($oldest->sessionId, $identity->id);
-        }
+        $absoluteExpiresAt = $this->maxLifetimeSeconds > 0
+            ? $now + max($ttl, $this->maxLifetimeSeconds)
+            : null;
+        $idleExpiresAt = $now + $ttl;
+        $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($idleExpiresAt, $absoluteExpiresAt) : $idleExpiresAt;
 
         $sessionId = Uuid::generate();
         $accessToken = $this->tokens->issue($identity, $sessionId);
         $plainRefreshToken = bin2hex(random_bytes(32));
 
-        $this->refreshTokens->create(
+        $this->refreshTokens->createWithSessionLimit(
             userId: $identity->id,
+            maxSessions: $maxSessions,
             sessionId: $sessionId,
             tokenHash: hash('sha256', $plainRefreshToken),
             accessTokenHash: hash('sha256', $accessToken->accessToken),
-            expiresAt: time() + $ttl,
+            expiresAt: $effectiveExpiresAt,
+            absoluteExpiresAt: $absoluteExpiresAt,
             ipAddress: $ipAddress,
             userAgent: $userAgent,
         );
 
         return $accessToken
             ->withSessionId($sessionId)
-            ->withRefreshToken($plainRefreshToken, $ttl)
+            ->withRefreshToken($plainRefreshToken, max(1, $effectiveExpiresAt - $now))
             ->withUser($identity);
     }
 
@@ -78,40 +78,19 @@ final class RefreshTokenService
             throw InvalidRefreshTokenException::notFound();
         }
 
+        $now = time();
         $tokenHash = hash('sha256', $trimmed);
         $record = $this->refreshTokens->findByTokenHash($tokenHash);
 
         if ($record === null) {
-            $reused = $this->refreshTokens->findByPreviousTokenHash($tokenHash);
-
-            if ($reused !== null) {
-                $elapsed = time() - ($reused->rotatedAt ?? 0);
-
-                if ($elapsed > max(0, $this->reuseGraceSeconds)) {
-                    $this->refreshTokens->revokeBySessionId($reused->sessionId, $reused->userId);
-
-                    $this->logger->warning('Refresh token reuse detected past grace window; session revoked.', [
-                        'user_id' => $reused->userId,
-                        'session_id' => $reused->sessionId,
-                        'elapsed_seconds' => $elapsed,
-                        'ip_address' => $ipAddress,
-                    ]);
-
-                    throw InvalidRefreshTokenException::reuseDetected();
-                }
-
-                // Inside grace window: treat as flaky network retry or parallel tab race, reject 401 without killing active session
-                throw InvalidRefreshTokenException::notFound();
-            }
-
-            throw InvalidRefreshTokenException::notFound();
+            $this->handleHistoricalOrPreviousReplay($tokenHash, $now, $ipAddress);
         }
 
         if ($record->isRevoked()) {
             throw InvalidRefreshTokenException::notFound();
         }
 
-        if ($record->isExpired()) {
+        if ($record->isExpired($now)) {
             $this->refreshTokens->revokeBySessionId($record->sessionId, $record->userId);
 
             throw InvalidRefreshTokenException::expired();
@@ -134,6 +113,17 @@ final class RefreshTokenService
         );
 
         $ttl = max(300, $this->ttlSeconds);
+        $candidateExpiry = $now + $ttl;
+        $nextExpiresAt = $record->absoluteExpiresAt !== null
+            ? min($candidateExpiry, $record->absoluteExpiresAt)
+            : $candidateExpiry;
+
+        if ($nextExpiresAt <= $now) {
+            $this->refreshTokens->revokeBySessionId($record->sessionId, $record->userId);
+
+            throw InvalidRefreshTokenException::expired();
+        }
+
         $nextAccessToken = $this->tokens->issue($identity, $record->sessionId);
         $nextPlainToken = bin2hex(random_bytes(32));
 
@@ -142,7 +132,7 @@ final class RefreshTokenService
             previousTokenHash: $tokenHash,
             newTokenHash: hash('sha256', $nextPlainToken),
             newAccessTokenHash: hash('sha256', $nextAccessToken->accessToken),
-            newExpiresAt: time() + $ttl,
+            newExpiresAt: $nextExpiresAt,
             ipAddress: $ipAddress,
             userAgent: $userAgent,
         );
@@ -154,12 +144,13 @@ final class RefreshTokenService
                 throw InvalidRefreshTokenException::reuseDetected();
             }
 
+            // Concurrent rotation loser: never branch a second valid token
             throw InvalidRefreshTokenException::notFound();
         }
 
         return $nextAccessToken
             ->withSessionId($record->sessionId)
-            ->withRefreshToken($nextPlainToken, $ttl);
+            ->withRefreshToken($nextPlainToken, max(1, $nextExpiresAt - $now));
     }
 
     /**
@@ -202,6 +193,67 @@ final class RefreshTokenService
 
     public function prune(int $retentionDays = 30): int
     {
-        return $this->refreshTokens->pruneExpiredOrRevoked(max(0, $retentionDays));
+        $pruned = $this->refreshTokens->pruneExpiredOrRevoked(max(0, $retentionDays));
+
+        if ($this->otps !== null) {
+            $pruned += $this->otps->pruneExpired();
+        }
+
+        return $pruned;
+    }
+
+    private function handleHistoricalOrPreviousReplay(string $tokenHash, int $now, ?string $ipAddress): never
+    {
+        $historical = $this->refreshTokens->findByHistoricalTokenHash($tokenHash);
+
+        if ($historical !== null) {
+            $session = $historical['session'];
+
+            if ($session->isRevoked() || $session->isExpired($now)) {
+                throw InvalidRefreshTokenException::notFound();
+            }
+
+            $isImmediatelyPrevious = $historical['generation'] === ($session->generation - 1);
+            $elapsed = max(0, $now - $historical['consumed_at']);
+
+            if ($isImmediatelyPrevious && $elapsed <= max(0, $this->reuseGraceSeconds)) {
+                // Legitimate concurrent refresh within grace window: reject without branching or killing the winning session
+                throw InvalidRefreshTokenException::notFound();
+            }
+
+            $this->refreshTokens->revokeBySessionId($session->sessionId, $session->userId);
+
+            $this->logger->warning('Historical refresh token replay detected; session revoked.', [
+                'user_id' => $session->userId,
+                'session_id' => $session->sessionId,
+                'replayed_generation' => $historical['generation'],
+                'current_generation' => $session->generation,
+                'elapsed_seconds' => $elapsed,
+                'ip_address' => $ipAddress,
+            ]);
+
+            throw InvalidRefreshTokenException::reuseDetected();
+        }
+
+        $reused = $this->refreshTokens->findByPreviousTokenHash($tokenHash);
+
+        if ($reused !== null && ! $reused->isRevoked() && ! $reused->isExpired($now)) {
+            $elapsed = max(0, $now - ($reused->rotatedAt ?? 0));
+
+            if ($elapsed > max(0, $this->reuseGraceSeconds)) {
+                $this->refreshTokens->revokeBySessionId($reused->sessionId, $reused->userId);
+
+                $this->logger->warning('Refresh token reuse detected past grace window; session revoked.', [
+                    'user_id' => $reused->userId,
+                    'session_id' => $reused->sessionId,
+                    'elapsed_seconds' => $elapsed,
+                    'ip_address' => $ipAddress,
+                ]);
+
+                throw InvalidRefreshTokenException::reuseDetected();
+            }
+        }
+
+        throw InvalidRefreshTokenException::notFound();
     }
 }

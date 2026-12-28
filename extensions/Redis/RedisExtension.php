@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Larapix\Extensions\Redis;
 
+use Larapix\Core\Contracts\RateLimiterStoreInterface;
 use Larapix\Core\Extension\AbstractExtension;
 use Larapix\Core\Extension\ExtensionContext;
 
@@ -39,5 +40,14 @@ final class RedisExtension extends AbstractExtension
             RedisClientInterface::class,
             static fn(): RedisClientInterface => new PhpRedisClient($host, $port, $password, $database),
         );
+
+        if (strtolower(trim($context->config()->string('http.rate_limit.store', 'cache'))) === 'redis') {
+            $context->container()->singleton(
+                RateLimiterStoreInterface::class,
+                static fn(): RateLimiterStoreInterface => new RedisRateLimiterStore(
+                    $context->container()->make(RedisClientInterface::class),
+                ),
+            );
+        }
     }
 }

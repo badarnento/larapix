@@ -77,6 +77,20 @@ final class Env
         return $default;
     }
 
+    public static function normalizeEnvironment(?string $environment): string
+    {
+        return strtolower(trim((string) $environment));
+    }
+
+    /**
+     * Only explicit `local` and `testing` environments may use relaxed development defaults.
+     * `staging`, `prod`, `production`, `development`, empty, and unknown names fail closed.
+     */
+    public static function isDevelopmentEnvironment(?string $environment): bool
+    {
+        return in_array(self::normalizeEnvironment($environment), ['local', 'testing'], true);
+    }
+
     private static function normalize(mixed $value): mixed
     {
         if (! is_string($value)) {

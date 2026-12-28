@@ -19,6 +19,8 @@ final readonly class RefreshTokenRecord
         public ?int $revokedAt = null,
         public ?string $ipAddress = null,
         public ?string $userAgent = null,
+        public ?int $absoluteExpiresAt = null,
+        public int $generation = 1,
     ) {}
 
     public function isRevoked(): bool
@@ -26,9 +28,21 @@ final readonly class RefreshTokenRecord
         return $this->revokedAt !== null;
     }
 
+    public function effectiveExpiresAt(): int
+    {
+        return $this->absoluteExpiresAt !== null
+            ? min($this->expiresAt, $this->absoluteExpiresAt)
+            : $this->expiresAt;
+    }
+
+    public function isAbsoluteExpired(?int $now = null): bool
+    {
+        return $this->absoluteExpiresAt !== null && $this->absoluteExpiresAt <= ($now ?? time());
+    }
+
     public function isExpired(?int $now = null): bool
     {
-        return $this->expiresAt <= ($now ?? time());
+        return $this->effectiveExpiresAt() <= ($now ?? time());
     }
 
     public function isActive(?int $now = null): bool

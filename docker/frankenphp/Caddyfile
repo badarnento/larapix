@@ -1,5 +1,13 @@
 {
     admin off
+    servers {
+        timeouts {
+            read_header 10s
+            read_body 30s
+            write 60s
+            idle 2m
+        }
+    }
     frankenphp {
         worker /app/public/worker.php {$FRANKENPHP_WORKERS:4}
     }
@@ -9,7 +17,11 @@
     root * /app/public
     encode zstd br gzip
 
-    @blocked path /.env* /.git* /composer.* /storage/* /config/* /core/* /app/*
+    request_body {
+        max_size {$MAX_REQUEST_BODY_SIZE:4MB}
+    }
+
+    @blocked path /.env* /.git* /composer.* /storage/* /config/* /core/* /app/* *.php
     respond @blocked 404
 
     php_server {

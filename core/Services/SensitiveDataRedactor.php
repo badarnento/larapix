@@ -37,9 +37,18 @@ final class SensitiveDataRedactor implements ProcessorInterface
         }
 
         return $record->with(
+            message: $this->redactMessage($record->message),
             context: $this->redactArray($record->context),
             extra: $this->redactArray($record->extra),
         );
+    }
+
+    private function redactMessage(string $message): string
+    {
+        // Redact raw Bearer tokens or JWTs if accidentally interpolated into log messages
+        $redacted = preg_replace('/\bBearer\s+[A-Za-z0-9\-._~+\/]+=*/i', 'Bearer ' . self::REDACTED_VALUE, $message);
+
+        return is_string($redacted) ? $redacted : $message;
     }
 
     /**
@@ -59,6 +68,12 @@ final class SensitiveDataRedactor implements ProcessorInterface
 
             if (is_array($value)) {
                 $sanitized[$key] = $this->redactArray($value);
+
+                continue;
+            }
+
+            if (is_string($value)) {
+                $sanitized[$key] = $this->redactMessage($value);
 
                 continue;
             }

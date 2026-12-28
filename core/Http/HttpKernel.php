@@ -55,7 +55,26 @@ final class HttpKernel
             $response->headers->set('X-Request-Id', $this->context->requestId());
         }
 
+        $this->prepareResponseSafely($response, $request);
+
         return $response;
+    }
+
+    /**
+     * Prepares the Symfony response for the incoming request (e.g. stripping bodies on HEAD
+     * requests per RFC 9110) while preserving process-global INI settings across worker requests.
+     */
+    private function prepareResponseSafely(Response $response, Request $request): void
+    {
+        $previousDefaultMime = ini_get('default_mimetype');
+
+        try {
+            $response->prepare($request);
+        } finally {
+            if (is_string($previousDefaultMime) && ini_get('default_mimetype') !== $previousDefaultMime) {
+                ini_set('default_mimetype', $previousDefaultMime);
+            }
+        }
     }
 
     /**

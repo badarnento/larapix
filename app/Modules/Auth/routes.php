@@ -9,15 +9,15 @@ use Larapix\Core\Http\Router;
 return static function (Router $router): void {
     $router->prefix('api/v1/auth')->name('api.v1.auth.')->group(static function (Router $router): void {
         $router->post('/login', [AuthController::class, 'login'])
-            ->middleware(['throttle:10,60'])
+            ->middleware(['throttle:10,60,email'])
             ->name('login');
 
         $router->post('/send-otp', [AuthController::class, 'sendOtp'])
-            ->middleware(['throttle:10,60'])
+            ->middleware(['throttle:10,60,email'])
             ->name('send-otp');
 
         $router->post('/verify-otp', [AuthController::class, 'verifyOtp'])
-            ->middleware(['throttle:10,60'])
+            ->middleware(['throttle:10,60,email'])
             ->name('verify-otp');
 
         $router->post('/refresh', [AuthController::class, 'refresh'])
@@ -31,7 +31,9 @@ return static function (Router $router): void {
         $router->middleware(['auth'])->group(static function (Router $router): void {
             $router->get('/me', [AuthController::class, 'me'])->name('me');
             $router->post('/logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
-            $router->post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
+            $router->post('/change-password', [AuthController::class, 'changePassword'])
+                ->middleware(['throttle:5,60'])
+                ->name('change-password');
 
             $router->middleware(['permission:roles.manage'])->group(static function (Router $router): void {
                 $router->get('/roles', [AuthController::class, 'roles'])->name('roles.index');

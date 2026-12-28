@@ -11,6 +11,7 @@ use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Contracts\ContainerInterface;
 use Larapix\Core\Contracts\MigrationRunnerInterface;
 use Larapix\Core\Contracts\SeederRunnerInterface;
+use Larapix\Core\Contracts\TransactionManagerInterface;
 use Larapix\Core\Http\ResettableRegistry;
 
 final class DatabaseServiceProvider extends ServiceProvider
@@ -37,6 +38,11 @@ final class DatabaseServiceProvider extends ServiceProvider
 
             return $manager;
         });
+
+        $container->singleton(
+            TransactionManagerInterface::class,
+            static fn(): TransactionManagerInterface => $container->make(DatabaseManager::class),
+        );
 
         $container->singleton(MigrationRunner::class, static function () use ($container): MigrationRunner {
             $app = $container->make(ApplicationInterface::class);

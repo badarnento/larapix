@@ -13,6 +13,8 @@ use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Application\ContainerAdapter;
 use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Contracts\ResettableInterface;
+use Larapix\Core\Contracts\TransactionManagerInterface;
+use PDO;
 use RuntimeException;
 use Throwable;
 
@@ -23,7 +25,7 @@ use Throwable;
  * actual database connections are established only on first query execution.
  * Implements ResettableInterface to roll back any leaked transactions between worker requests.
  */
-final class DatabaseManager implements ResettableInterface
+final class DatabaseManager implements ResettableInterface, TransactionManagerInterface
 {
     private ?CapsuleManager $capsule = null;
 
@@ -108,12 +110,25 @@ final class DatabaseManager implements ResettableInterface
     }
 
     /**
-     * Performs a lightweight connectivity check without exposing driver internals.
+     * Performs a lightweight, timeout-bounded connectivity check without exposing driver internals.
      */
-    public function ping(?string $connection = null): bool
+    public function ping(?string $connection = null, int $timeoutSeconds = 3): bool
     {
         try {
-            $this->connection($connection)->select('SELECT 1');
+            $conn = $this->connection($connection);
+            $driver = strtolower($conn->getDriverName());
+            $timeoutMs = max(1, $timeoutSeconds) * 1000;
+
+            if ($driver === 'pgsql') {
+                $conn->transaction(static function (Connection $tx) use ($timeoutMs): void {
+                    $tx->statement('SET LOCAL statement_timeout = ' . $timeoutMs);
+                    $tx->select('SELECT 1');
+                });
+
+                return true;
+            }
+
+            $conn->select('SELECT 1');
 
             return true;
         } catch (Throwable) {
@@ -144,6 +159,11 @@ final class DatabaseManager implements ResettableInterface
         return $capsule->getDatabaseManager();
     }
 
+    public function runInTransaction(Closure $callback): mixed
+    {
+        return $this->transaction(static fn(Connection $connection): mixed => $callback());
+    }
+
     public function disconnectAll(): void
     {
         if (! $this->booted || $this->capsule === null) {
@@ -156,9 +176,9 @@ final class DatabaseManager implements ResettableInterface
     }
 
     /**
-     * Rolls back any leaked uncommitted transactions at the end of a request
+     * Resets per-request connection state (query log, duration counters, record modification flags)
+     * and rolls back any leaked uncommitted transactions (including raw PDO transactions)
      * so persistent FrankenPHP workers never poison subsequent requests.
-     * Surfaces rollback failures instead of silently swallowing them.
      */
     public function reset(): void
     {
@@ -170,6 +190,12 @@ final class DatabaseManager implements ResettableInterface
         $failures = [];
 
         foreach ($this->capsule->getDatabaseManager()->getConnections() as $connection) {
+            $connection->flushQueryLog();
+            $connection->disableQueryLog();
+            $connection->resetTotalQueryDuration();
+            $connection->allowQueryDurationHandlersToRunAgain();
+            $connection->forgetRecordModificationState();
+
             while ($connection->transactionLevel() > 0) {
                 try {
                     $connection->rollBack();
@@ -178,6 +204,17 @@ final class DatabaseManager implements ResettableInterface
 
                     break;
                 }
+            }
+
+            // Catch unmanaged raw PDO transactions started directly via $connection->getPdo()->beginTransaction()
+            try {
+                $pdo = $connection->getRawPdo();
+
+                if ($pdo instanceof PDO && $pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+            } catch (Throwable $exception) {
+                $failures[] = $exception;
             }
         }
 

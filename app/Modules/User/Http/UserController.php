@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\User\Http;
 
+use App\Modules\Auth\Rbac\AdminLockoutException;
 use App\Modules\User\EmailAlreadyTakenException;
 use App\Modules\User\UserEntity;
 use App\Modules\User\UserNotFoundException;
 use App\Modules\User\UserService;
 use Illuminate\Http\JsonResponse;
+use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Http\ApiResponse;
 use Larapix\Core\Http\PageParams;
 use Larapix\Core\Http\Request;
@@ -20,11 +22,14 @@ final class UserController
     public function __construct(
         private readonly UserService $users,
         private readonly RequestContext $context,
+        private readonly ?ConfigInterface $config = null,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
-        $page = PageParams::fromRequest($request, defaultPerPage: 20, maxPerPage: 100);
+        $maxPerPage = $this->config?->int('http.pagination.max_per_page', 100) ?? 100;
+        $maxOffset = $this->config?->int('http.pagination.max_offset', PageParams::DEFAULT_MAX_OFFSET) ?? PageParams::DEFAULT_MAX_OFFSET;
+        $page = PageParams::fromRequest($request, defaultPerPage: 20, maxPerPage: $maxPerPage, maxOffset: $maxOffset);
         $result = $this->users->paginate($page->perPage, $page->offset());
 
         $items = array_map(
@@ -99,10 +104,11 @@ final class UserController
                 name: is_string($data['name'] ?? null) ? $data['name'] : null,
                 email: is_string($data['email'] ?? null) ? $data['email'] : null,
                 isActive: array_key_exists('is_active', $data) ? (bool) $data['is_active'] : null,
+                actorUserId: $this->context->user()?->getAuthIdentifier(),
             );
         } catch (UserNotFoundException $exception) {
             return ApiResponse::notFound($exception->getMessage(), $this->context->requestId());
-        } catch (EmailAlreadyTakenException $exception) {
+        } catch (EmailAlreadyTakenException|AdminLockoutException $exception) {
             return ApiResponse::error(
                 message: $exception->getMessage(),
                 status: Response::HTTP_CONFLICT,
@@ -124,9 +130,15 @@ final class UserController
         }
 
         try {
-            $this->users->delete((int) $id);
+            $this->users->delete((int) $id, actorUserId: $this->context->user()?->getAuthIdentifier());
         } catch (UserNotFoundException $exception) {
             return ApiResponse::notFound($exception->getMessage(), $this->context->requestId());
+        } catch (AdminLockoutException $exception) {
+            return ApiResponse::error(
+                message: $exception->getMessage(),
+                status: Response::HTTP_CONFLICT,
+                requestId: $this->context->requestId(),
+            );
         }
 
         return ApiResponse::noContent($this->context->requestId());

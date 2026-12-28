@@ -6,10 +6,12 @@ namespace App\Modules\User;
 
 use App\Modules\Auth\RbacRepositoryInterface;
 use App\Modules\Auth\UserCredentialsProviderInterface;
+use App\Modules\Auth\UserSessionInvalidatorInterface;
 use Larapix\Core\Application\ServiceProvider;
 use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Contracts\ContainerInterface;
 use Larapix\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\TransactionManagerInterface;
 use Larapix\Core\Database\DatabaseManager;
 
 final class UserServiceProvider extends ServiceProvider
@@ -43,6 +45,12 @@ final class UserServiceProvider extends ServiceProvider
                     ? $container->make(RbacRepositoryInterface::class)
                     : null,
                 defaultRole: $config->string('auth.rbac.default_role', 'user'),
+                sessionInvalidator: $container->has(UserSessionInvalidatorInterface::class)
+                    ? $container->make(UserSessionInvalidatorInterface::class)
+                    : null,
+                transactions: $container->has(TransactionManagerInterface::class)
+                    ? $container->make(TransactionManagerInterface::class)
+                    : null,
             );
         });
     }

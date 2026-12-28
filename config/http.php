@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use Larapix\Core\Application\Env;
 
+$isStrictEnv = ! Env::isDevelopmentEnvironment(Env::string('APP_ENV', 'production'));
+
 return [
     'cors' => [
         'enabled' => true,
-        'allowed_origins' => Env::string('CORS_ALLOWED_ORIGINS', '*'),
+        'allowed_origins' => Env::string('CORS_ALLOWED_ORIGINS', $isStrictEnv ? '' : '*'),
         'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id', 'X-API-Key'],
         'exposed_headers' => ['X-Request-Id'],
@@ -17,6 +19,12 @@ return [
 
     'trusted_proxies' => [
         'proxies' => Env::string('TRUSTED_PROXIES', ''),
+        'headers' => Env::nullableString('TRUSTED_PROXY_HEADERS'),
+    ],
+
+    'pagination' => [
+        'max_offset' => max(100, Env::int('PAGINATION_MAX_OFFSET', 100000)),
+        'max_per_page' => max(1, Env::int('PAGINATION_MAX_PER_PAGE', 100)),
     ],
 
     'security_headers' => [

@@ -11,14 +11,34 @@ interface OtpRepositoryInterface
     public function upsert(string $emailHash, string $otpHash, int $expiresAt, int $resendAvailableAt): void;
 
     /**
-     * Atomically increments the failed-attempt counter and returns the new total.
+     * Atomically checks resend cooldown under a lock/transaction and upserts the OTP challenge.
+     * Returns false when an unexpired challenge is still within its resend cooldown window.
      */
-    public function incrementAttempts(string $emailHash): int;
+    public function issueIfAllowed(
+        string $emailHash,
+        string $otpHash,
+        int $expiresAt,
+        int $resendAvailableAt,
+        int $now,
+    ): bool;
+
+    /**
+     * Atomically increments the failed-attempt counter (guarded by expected hash when provided)
+     * and returns the new total.
+     */
+    public function incrementAttempts(string $emailHash, ?string $expectedOtpHash = null): int;
 
     /**
      * Atomically deletes the OTP row only if the stored hash still matches (single-use guarantee).
      */
     public function consumeIfHashMatches(string $emailHash, string $expectedOtpHash): bool;
 
+    public function deleteIfHashMatches(string $emailHash, string $expectedOtpHash): bool;
+
     public function deleteByEmailHash(string $emailHash): void;
+
+    /**
+     * Deletes all expired OTP challenge rows and returns the number of deleted rows.
+     */
+    public function pruneExpired(?int $now = null): int;
 }

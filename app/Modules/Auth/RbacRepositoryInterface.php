@@ -32,11 +32,38 @@ interface RbacRepositoryInterface
     public function findMissingRoles(array $slugs): array;
 
     /**
+     * Returns any requested permission slugs that do not exist.
+     *
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    public function findMissingPermissions(array $slugs): array;
+
+    /**
      * Replaces all roles assigned to the user with the given role slugs.
      *
      * @param  list<string>  $roleSlugs
      */
     public function syncUserRoles(int|string $userId, array $roleSlugs): void;
+
+    /**
+     * Replaces all permissions attached to a role slug.
+     *
+     * @param  list<string>  $permissionSlugs
+     */
+    public function syncRolePermissions(string $roleSlug, array $permissionSlugs): void;
+
+    /**
+     * Returns all user IDs currently assigned to the given role slug.
+     *
+     * @return list<int|string>
+     */
+    public function getUserIdsForRole(string $roleSlug): array;
+
+    /**
+     * Counts active users currently holding the given permission (optionally excluding one user).
+     */
+    public function countActiveUsersWithPermission(string $permissionSlug, int|string|null $excludingUserId = null): int;
 
     /**
      * Idempotently assigns a single role slug to a user (no-op if role does not exist).

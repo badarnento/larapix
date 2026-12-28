@@ -46,10 +46,12 @@ final class ExceptionRenderer
                 ? 'Internal server error'
                 : ($exception->getMessage() !== '' ? $exception->getMessage() : $this->defaultStatusMessage($status));
 
+            $errors = ($status >= 500 && ! $this->debug) ? null : $exception->errors();
+
             return ApiResponse::error(
                 message: $message,
                 status: $status,
-                errors: $exception->errors(),
+                errors: $errors,
                 requestId: $requestId,
                 headers: $exception->headers(),
             );

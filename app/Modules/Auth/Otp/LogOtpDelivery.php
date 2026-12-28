@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Otp;
 
 use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Env;
 use Psr\Log\LoggerInterface;
 
 /**
  * Development/testing fallback OTP delivery adapter.
- * Fails closed in production until a real OtpDeliveryInterface implementation is bound.
+ * Fails closed outside explicit `local` and `testing` environments until a real
+ * OtpDeliveryInterface implementation is bound.
  */
 final class LogOtpDelivery implements OtpDeliveryInterface
 {
@@ -20,13 +22,14 @@ final class LogOtpDelivery implements OtpDeliveryInterface
 
     public function send(string $email, string $code, int $ttlSeconds, string $recipientName): void
     {
-        if ($this->environment === 'production') {
-            throw new ConfigurationException(
-                'AUTH_OTP_ENABLED is true in production, but no production OtpDeliveryInterface implementation is bound.',
-            );
+        if (! Env::isDevelopmentEnvironment($this->environment)) {
+            throw new ConfigurationException(sprintf(
+                'AUTH_OTP_ENABLED is true in "%s" environment, but no production OtpDeliveryInterface implementation is bound.',
+                Env::normalizeEnvironment($this->environment) !== '' ? Env::normalizeEnvironment($this->environment) : 'unknown',
+            ));
         }
 
-        $this->logger->info('Login OTP issued (non-production log delivery).', [
+        $this->logger->info('Login OTP issued (local/testing log delivery).', [
             'email' => $email,
             'recipient' => $recipientName,
             'otp_code' => $code,

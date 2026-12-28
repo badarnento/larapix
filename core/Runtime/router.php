@@ -26,6 +26,7 @@ if ($publicRoot !== false && $decodedPath !== '/' && ! str_contains($decodedPath
         $candidate !== false
         && str_starts_with($candidate, $publicRoot . DIRECTORY_SEPARATOR)
         && is_file($candidate)
+        && ! str_ends_with(strtolower($candidate), '.php')
     ) {
         return false;
     }

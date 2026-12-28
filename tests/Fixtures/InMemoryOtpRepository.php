@@ -48,9 +48,31 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
         ];
     }
 
-    public function incrementAttempts(string $emailHash): int
+    public function issueIfAllowed(
+        string $emailHash,
+        string $otpHash,
+        int $expiresAt,
+        int $resendAvailableAt,
+        int $now,
+    ): bool {
+        $existing = $this->findByEmailHash($emailHash);
+
+        if ($existing !== null && ! $existing->isExpired($now) && $existing->isResendRateLimited($now)) {
+            return false;
+        }
+
+        $this->upsert($emailHash, $otpHash, $expiresAt, $resendAvailableAt);
+
+        return true;
+    }
+
+    public function incrementAttempts(string $emailHash, ?string $expectedOtpHash = null): int
     {
         if (! isset($this->rows[$emailHash])) {
+            return 0;
+        }
+
+        if ($expectedOtpHash !== null && $this->rows[$emailHash]['otp_hash'] !== $expectedOtpHash) {
             return 0;
         }
 
@@ -60,6 +82,11 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
     }
 
     public function consumeIfHashMatches(string $emailHash, string $expectedOtpHash): bool
+    {
+        return $this->deleteIfHashMatches($emailHash, $expectedOtpHash);
+    }
+
+    public function deleteIfHashMatches(string $emailHash, string $expectedOtpHash): bool
     {
         if (! isset($this->rows[$emailHash]) || $this->rows[$emailHash]['otp_hash'] !== $expectedOtpHash) {
             return false;
@@ -73,5 +100,20 @@ final class InMemoryOtpRepository implements OtpRepositoryInterface
     public function deleteByEmailHash(string $emailHash): void
     {
         unset($this->rows[$emailHash]);
+    }
+
+    public function pruneExpired(?int $now = null): int
+    {
+        $cutoff = $now ?? time();
+        $pruned = 0;
+
+        foreach ($this->rows as $hash => $row) {
+            if ($row['expires_at'] <= $cutoff) {
+                unset($this->rows[$hash]);
+                $pruned++;
+            }
+        }
+
+        return $pruned;
     }
 }

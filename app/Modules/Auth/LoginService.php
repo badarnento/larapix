@@ -12,10 +12,11 @@ use Larapix\Core\Contracts\PasswordHasherInterface;
 final class LoginService
 {
     /**
-     * Valid precomputed bcrypt hash used when an email does not exist,
-     * keeping response timing uniform to resist account enumeration.
+     * Cached dummy password hash computed with the configured PasswordHasherInterface
+     * (matching the exact algorithm and work factor) so missing-account timing matches
+     * valid-account verification.
      */
-    private const DUMMY_BCRYPT_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+    private ?string $dummyPasswordHash = null;
 
     public function __construct(
         private readonly UserCredentialsProviderInterface $credentialsProvider,
@@ -55,7 +56,7 @@ final class LoginService
     }
 
     /**
-     * Fintools-compatible explicit OTP issuance/resend endpoint.
+     * Explicit OTP issuance/resend endpoint.
      *
      * @return array{otp_required: true, expires_in: int}
      */
@@ -79,25 +80,26 @@ final class LoginService
     }
 
     /**
-     * Verifies and atomically consumes the 6-digit OTP before inspecting account status,
-     * then creates the authenticated refresh session.
+     * Verifies Turnstile (when enabled) and atomically consumes the 6-digit OTP
+     * before creating the authenticated refresh session.
      */
     public function verifyOtp(
         string $email,
         string $otp,
         ?string $ipAddress = null,
         ?string $userAgent = null,
+        ?string $turnstileToken = null,
     ): IssuedToken {
+        if ($this->turnstileEnabled) {
+            $this->turnstile->verify($turnstileToken, $ipAddress);
+        }
+
         $this->otp->verifyAndConsume($email, $otp);
 
         $credentials = $this->credentialsProvider->findCredentialsByEmail(strtolower(trim($email)));
 
-        if ($credentials === null) {
+        if ($credentials === null || ! $credentials->isActive) {
             throw Otp\OtpException::invalidOrExpired();
-        }
-
-        if (! $credentials->isActive) {
-            throw InvalidCredentialsException::inactive();
         }
 
         return $this->issueSessionFor($credentials, $ipAddress, $userAgent);
@@ -106,18 +108,25 @@ final class LoginService
     private function authenticateCredentials(string $email, string $password): UserCredentials
     {
         $credentials = $this->credentialsProvider->findCredentialsByEmail(strtolower(trim($email)));
-        $hashToCheck = $credentials !== null ? $credentials->passwordHash : self::DUMMY_BCRYPT_HASH;
+        $hashToCheck = $credentials !== null ? $credentials->passwordHash : $this->dummyHash();
         $passwordValid = $this->hasher->verify($password, $hashToCheck);
 
-        if ($credentials === null || ! $passwordValid) {
+        // Return identical generic error for nonexistent, invalid-password, and inactive accounts
+        // to eliminate credential-stuffing and account-existence oracles.
+        if ($credentials === null || ! $passwordValid || ! $credentials->isActive) {
             throw InvalidCredentialsException::invalid();
         }
 
-        if (! $credentials->isActive) {
-            throw InvalidCredentialsException::inactive();
+        return $credentials;
+    }
+
+    private function dummyHash(): string
+    {
+        if ($this->dummyPasswordHash === null) {
+            $this->dummyPasswordHash = $this->hasher->hash('larapix-dummy-timing-guard');
         }
 
-        return $credentials;
+        return $this->dummyPasswordHash;
     }
 
     private function issueSessionFor(

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Larapix\Core\Runtime\FrankenPhpWorkerRuntime;
 use Larapix\Core\Runtime\HttpRuntimeInterface;
 
 /*
@@ -22,9 +23,17 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 /** @var Closure(?string=): HttpRuntimeInterface $runtimeFactory */
 $runtimeFactory = require dirname(__DIR__) . '/bootstrap/runtime.php';
 
-$exitCode = $runtimeFactory('frankenphp')->run();
+$runtime = $runtimeFactory('frankenphp');
+$exitCode = $runtime->run();
 
 if ($exitCode !== 0) {
-    error_log('Larapix worker exited after failed request cleanup (exit ' . $exitCode . ').');
+    $detail = '';
+
+    if ($runtime instanceof FrankenPhpWorkerRuntime && $runtime->lastCleanupError() !== null) {
+        $error = $runtime->lastCleanupError();
+        $detail = sprintf(' [%s: %s]', $error::class, $error->getMessage());
+    }
+
+    error_log('Larapix worker exited after failed request cleanup (exit ' . $exitCode . ')' . $detail . '.');
     exit($exitCode);
 }

@@ -60,7 +60,8 @@ final class HealthController
             );
         }
 
-        $dbHealthy = $this->database !== null && $this->database->ping();
+        $timeoutSeconds = max(1, $this->app->config()->int('http.health.db_timeout_seconds', 3));
+        $dbHealthy = $this->database !== null && $this->database->ping(timeoutSeconds: $timeoutSeconds);
 
         if (! $dbHealthy) {
             return ApiResponse::error(
@@ -82,15 +83,13 @@ final class HealthController
     }
 
     /**
-     * @return array{status: string, service: string, environment: string, runtime: string, timestamp: string}
+     * @return array{status: string, service: string, timestamp: string}
      */
     private function payload(): array
     {
         return [
             'status' => 'ok',
             'service' => $this->app->config()->string('app.name', 'Larapix'),
-            'environment' => $this->app->environment(),
-            'runtime' => $this->app->runtimeMode()->value,
             'timestamp' => (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
         ];
     }

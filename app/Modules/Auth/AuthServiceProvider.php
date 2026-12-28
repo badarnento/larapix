@@ -21,6 +21,7 @@ use App\Modules\Auth\RefreshTokens\RefreshCookieFactory;
 use App\Modules\Auth\RefreshTokens\RefreshTokenRepositoryInterface;
 use App\Modules\Auth\RefreshTokens\RefreshTokenService;
 use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Env;
 use Larapix\Core\Application\RuntimeMode;
 use Larapix\Core\Application\ServiceProvider;
 use Larapix\Core\Contracts\ApplicationInterface;
@@ -28,6 +29,7 @@ use Larapix\Core\Contracts\AuthGuardInterface;
 use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Contracts\ContainerInterface;
 use Larapix\Core\Contracts\PasswordHasherInterface;
+use Larapix\Core\Contracts\TransactionManagerInterface;
 use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Http\RequestContext;
 use Larapix\Core\Http\ResettableRegistry;
@@ -136,6 +138,8 @@ final class AuthServiceProvider extends ServiceProvider
                 ttlSeconds: $config->int('auth.refresh_token.ttl', 1209600),
                 maxSessions: $config->int('auth.refresh_token.max_sessions', 2),
                 reuseGraceSeconds: $config->int('auth.refresh_token.reuse_grace_seconds', 30),
+                maxLifetimeSeconds: $config->int('auth.refresh_token.max_lifetime', 2592000),
+                otps: $container->make(OtpRepositoryInterface::class),
             );
         });
 
@@ -153,6 +157,29 @@ final class AuthServiceProvider extends ServiceProvider
             );
         });
 
+        $container->singleton(
+            UserSessionInvalidatorInterface::class,
+            static fn(): UserSessionInvalidatorInterface => new AuthSessionInvalidator(
+                refreshTokens: $container->make(RefreshTokenRepositoryInterface::class),
+                otps: $container->make(OtpRepositoryInterface::class),
+                credentialsProvider: $container->has(UserCredentialsProviderInterface::class)
+                    ? $container->make(UserCredentialsProviderInterface::class)
+                    : null,
+            ),
+        );
+
+        $container->singleton(ChangePasswordService::class, static function () use ($container): ChangePasswordService {
+            return new ChangePasswordService(
+                credentialsProvider: $container->make(UserCredentialsProviderInterface::class),
+                hasher: $container->make(PasswordHasherInterface::class),
+                refreshTokens: $container->make(RefreshTokenService::class),
+                sessionInvalidator: $container->make(UserSessionInvalidatorInterface::class),
+                transactions: $container->has(TransactionManagerInterface::class)
+                    ? $container->make(TransactionManagerInterface::class)
+                    : null,
+            );
+        });
+
         $container->singleton(RbacService::class, static function () use ($container): RbacService {
             $config = $container->make(ConfigInterface::class);
 
@@ -160,6 +187,10 @@ final class AuthServiceProvider extends ServiceProvider
                 rbac: $container->make(RbacRepositoryInterface::class),
                 credentialsProvider: $container->make(UserCredentialsProviderInterface::class),
                 freshLookup: $config->bool('auth.rbac.fresh_lookup', false),
+                sessionInvalidator: $container->make(UserSessionInvalidatorInterface::class),
+                transactions: $container->has(TransactionManagerInterface::class)
+                    ? $container->make(TransactionManagerInterface::class)
+                    : null,
             );
         });
 
@@ -184,6 +215,28 @@ final class AuthServiceProvider extends ServiceProvider
         if (! $app->container()->bound(UserCredentialsProviderInterface::class)) {
             throw new ConfigurationException(
                 'Auth module requires a UserCredentialsProviderInterface binding. Enable the User module or bind a custom provider.',
+            );
+        }
+
+        $config = $app->config();
+        $isStrictEnv = ! Env::isDevelopmentEnvironment($config->string('app.env', 'production'));
+
+        if ($isStrictEnv && ! $config->bool('auth.jwt.stateful_access_token', true)) {
+            throw new ConfigurationException(
+                'AUTH_STATEFUL_ACCESS_TOKEN must remain enabled outside local/testing environments to guarantee immediate session revocation.',
+            );
+        }
+
+        if ($isStrictEnv && $config->int('auth.refresh_token.max_lifetime', 2592000) <= 0) {
+            throw new ConfigurationException(
+                'AUTH_REFRESH_MAX_LIFETIME must be a positive number of seconds outside local/testing environments.',
+            );
+        }
+
+        $tokenIssuer = $app->container()->make(TokenIssuerInterface::class);
+        if ($tokenIssuer instanceof FirebaseJwtTokenService) {
+            $tokenIssuer->validateConfiguration(
+                requireSecret: $isStrictEnv && $app->runtimeMode() === RuntimeMode::Http,
             );
         }
 

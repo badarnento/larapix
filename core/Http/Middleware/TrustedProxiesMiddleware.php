@@ -5,43 +5,80 @@ declare(strict_types=1);
 namespace Larapix\Core\Http\Middleware;
 
 use Closure;
+use Larapix\Core\Application\ConfigurationException;
+use Larapix\Core\Application\Env;
 use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Http\Request;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Configures Symfony process-level trusted proxy settings once during HTTP bootstrap.
+ *
+ * Defaults strictly to X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Port
+ * (never trusting X-Forwarded-Host or X-Forwarded-Prefix unless explicitly opted in).
+ */
 final class TrustedProxiesMiddleware implements MiddlewareInterface
 {
-    private const DEFAULT_HEADERS = SymfonyRequest::HEADER_X_FORWARDED_FOR
-        | SymfonyRequest::HEADER_X_FORWARDED_HOST
-        | SymfonyRequest::HEADER_X_FORWARDED_PORT
+    public const DEFAULT_HEADERS = SymfonyRequest::HEADER_X_FORWARDED_FOR
         | SymfonyRequest::HEADER_X_FORWARDED_PROTO
-        | SymfonyRequest::HEADER_X_FORWARDED_PREFIX;
+        | SymfonyRequest::HEADER_X_FORWARDED_PORT;
+
+    /** @var array<string, int> */
+    private const HEADER_MAP = [
+        'for' => SymfonyRequest::HEADER_X_FORWARDED_FOR,
+        'host' => SymfonyRequest::HEADER_X_FORWARDED_HOST,
+        'proto' => SymfonyRequest::HEADER_X_FORWARDED_PROTO,
+        'port' => SymfonyRequest::HEADER_X_FORWARDED_PORT,
+        'prefix' => SymfonyRequest::HEADER_X_FORWARDED_PREFIX,
+    ];
 
     public function __construct(
         private readonly ConfigInterface $config,
     ) {}
 
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * Initializes Symfony's process-wide trusted proxy list once during application bootstrap.
+     */
+    public static function configureFromConfig(ConfigInterface $config): void
     {
-        $rawProxies = $this->config->get('http.trusted_proxies.proxies', []);
-        $proxies = $this->parseProxies($rawProxies);
+        $rawProxies = $config->get('http.trusted_proxies.proxies', []);
+        $proxies = self::parseProxies($rawProxies);
+        $headers = self::parseHeaders($config->get('http.trusted_proxies.headers'));
 
         if ($proxies === []) {
-            SymfonyRequest::setTrustedProxies([], self::DEFAULT_HEADERS);
+            SymfonyRequest::setTrustedProxies([], $headers);
 
-            return $next($request);
+            return;
         }
 
-        $headers = $this->config->int('http.trusted_proxies.headers', self::DEFAULT_HEADERS) & 63;
-        $resolved = $proxies === ['*']
-            ? [$request->server->get('REMOTE_ADDR', '127.0.0.1')]
-            : $proxies;
+        $containsWildcard = in_array('*', $proxies, true);
 
-        /** @var list<string> $resolvedStrings */
-        $resolvedStrings = array_values(array_filter($resolved, static fn(mixed $ip): bool => is_string($ip) && $ip !== ''));
+        if ($containsWildcard) {
+            if (count($proxies) > 1) {
+                throw new ConfigurationException(
+                    'TRUSTED_PROXIES must not mix wildcard "*" with explicit proxy IP/CIDR entries.',
+                );
+            }
 
-        SymfonyRequest::setTrustedProxies($resolvedStrings, $headers);
+            if (! Env::isDevelopmentEnvironment($config->string('app.env', 'production'))) {
+                throw new ConfigurationException(
+                    'Wildcard TRUSTED_PROXIES="*" is forbidden outside local/testing environments. Configure explicit proxy IPs or CIDRs.',
+                );
+            }
+
+            // Symfony natively resolves the REMOTE_ADDR sentinel per request without mutating static state
+            SymfonyRequest::setTrustedProxies(['REMOTE_ADDR'], $headers);
+
+            return;
+        }
+
+        SymfonyRequest::setTrustedProxies($proxies, $headers);
+    }
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        self::configureFromConfig($this->config);
 
         return $next($request);
     }
@@ -49,7 +86,7 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
     /**
      * @return list<string>
      */
-    private function parseProxies(mixed $raw): array
+    private static function parseProxies(mixed $raw): array
     {
         if (is_string($raw)) {
             $items = explode(',', $raw);
@@ -73,6 +110,56 @@ final class TrustedProxiesMiddleware implements MiddlewareInterface
             }
         }
 
-        return $result;
+        return array_values(array_unique($result));
+    }
+
+    /**
+     * @return int<0, 63>
+     */
+    private static function parseHeaders(mixed $raw): int
+    {
+        if ($raw === null || $raw === '') {
+            return self::DEFAULT_HEADERS;
+        }
+
+        if (is_int($raw)) {
+            return $raw & 63;
+        }
+
+        if (is_string($raw)) {
+            $trimmed = trim($raw);
+
+            if ($trimmed === '') {
+                return self::DEFAULT_HEADERS;
+            }
+
+            if (ctype_digit($trimmed)) {
+                return ((int) $trimmed) & 63;
+            }
+
+            $mask = 0;
+
+            foreach (explode(',', strtolower($trimmed)) as $token) {
+                $name = trim($token);
+
+                if ($name === '') {
+                    continue;
+                }
+
+                if (! array_key_exists($name, self::HEADER_MAP)) {
+                    throw new ConfigurationException(sprintf(
+                        'Unsupported trusted proxy header "%s". Allowed: %s.',
+                        $name,
+                        implode(', ', array_keys(self::HEADER_MAP)),
+                    ));
+                }
+
+                $mask |= self::HEADER_MAP[$name];
+            }
+
+            return $mask > 0 ? ($mask & 63) : self::DEFAULT_HEADERS;
+        }
+
+        return self::DEFAULT_HEADERS;
     }
 }

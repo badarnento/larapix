@@ -18,10 +18,16 @@ use Throwable;
  */
 final class FirebaseJwtTokenService implements TokenIssuerInterface
 {
-    private const MIN_SECRET_LENGTH = 32;
-
-    /** @var list<string> */
-    private const ALLOWED_ALGORITHMS = ['HS256', 'HS384', 'HS512'];
+    /**
+     * RFC 7518 §3.2 minimum HMAC key lengths in bytes per algorithm.
+     *
+     * @var array<string, int>
+     */
+    private const ALGORITHM_MIN_SECRET_LENGTHS = [
+        'HS256' => 32,
+        'HS384' => 48,
+        'HS512' => 64,
+    ];
 
     public function __construct(
         private readonly ?string $secret,
@@ -31,6 +37,18 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
         private readonly int $leeway = 0,
         private readonly ?string $audience = null,
     ) {}
+
+    /**
+     * Validates configured algorithm and (when present or required) minimum HMAC key length.
+     */
+    public function validateConfiguration(bool $requireSecret = true): void
+    {
+        $this->requireValidAlgorithm();
+
+        if ($requireSecret || ($this->secret !== null && $this->secret !== '')) {
+            $this->requireValidSecret();
+        }
+    }
 
     public function issue(AuthIdentity $identity, ?string $sessionId = null): IssuedToken
     {
@@ -253,10 +271,14 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
 
     private function requireValidSecret(): string
     {
-        if ($this->secret === null || strlen($this->secret) < self::MIN_SECRET_LENGTH) {
+        $algorithm = $this->requireValidAlgorithm();
+        $minLength = self::ALGORITHM_MIN_SECRET_LENGTHS[$algorithm];
+
+        if ($this->secret === null || strlen($this->secret) < $minLength) {
             throw new ConfigurationException(sprintf(
-                'JWT_SECRET must be configured and at least %d characters long.',
-                self::MIN_SECRET_LENGTH,
+                'JWT_SECRET must be configured and at least %d characters (bytes) long for %s.',
+                $minLength,
+                $algorithm,
             ));
         }
 
@@ -265,11 +287,11 @@ final class FirebaseJwtTokenService implements TokenIssuerInterface
 
     private function requireValidAlgorithm(): string
     {
-        if (! in_array($this->algorithm, self::ALLOWED_ALGORITHMS, true)) {
+        if (! array_key_exists($this->algorithm, self::ALGORITHM_MIN_SECRET_LENGTHS)) {
             throw new ConfigurationException(sprintf(
                 'Unsupported JWT algorithm "%s". Allowed algorithms: %s.',
                 $this->algorithm,
-                implode(', ', self::ALLOWED_ALGORITHMS),
+                implode(', ', array_keys(self::ALGORITHM_MIN_SECRET_LENGTHS)),
             ));
         }
 

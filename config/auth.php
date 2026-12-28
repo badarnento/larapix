@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 use Larapix\Core\Application\Env;
 
-$appEnv = Env::string('APP_ENV', 'production');
-$cookieSecure = $appEnv === 'production' || Env::bool('AUTH_REFRESH_COOKIE_SECURE', false);
+$appEnv = Env::normalizeEnvironment(Env::string('APP_ENV', 'production'));
+$isStrictEnv = ! Env::isDevelopmentEnvironment($appEnv);
+$cookieSecure = $isStrictEnv || Env::bool('AUTH_REFRESH_COOKIE_SECURE', false);
 
 return [
     'default_guard' => Env::string('AUTH_GUARD', 'jwt'),
@@ -23,7 +24,8 @@ return [
     ],
 
     'refresh_token' => [
-        'ttl' => Env::int('REFRESH_TOKEN_TTL', 1209600), // 14 days
+        'ttl' => Env::int('REFRESH_TOKEN_TTL', 1209600), // 14 days inactivity expiry
+        'max_lifetime' => Env::int('AUTH_REFRESH_MAX_LIFETIME', 2592000), // 30 days absolute session expiry
         'transport' => strtolower(Env::string('AUTH_REFRESH_TRANSPORT', 'cookie')), // cookie | body | both
         'max_sessions' => max(1, Env::int('AUTH_MAX_SESSIONS', 2)),
         'reuse_grace_seconds' => max(0, Env::int('AUTH_REFRESH_REUSE_GRACE_SECONDS', 30)),

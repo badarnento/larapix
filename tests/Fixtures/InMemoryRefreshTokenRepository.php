@@ -22,6 +22,8 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
      *     rotated_at: ?int,
      *     access_token_hash: string,
      *     expires_at: int,
+     *     absolute_expires_at: ?int,
+     *     generation: int,
      *     last_used_at: ?int,
      *     revoked_at: ?int,
      *     ip_address: ?string,
@@ -30,6 +32,11 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
      * }>
      */
     private array $rows = [];
+
+    /**
+     * @var array<string, array{session_id: string, user_id: int|string, generation: int, consumed_at: int, expires_at: int}>
+     */
+    private array $history = [];
 
     public function __construct(
         private readonly ?UserCredentialsProviderInterface $users = null,
@@ -43,8 +50,11 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         int $expiresAt,
         ?string $ipAddress = null,
         ?string $userAgent = null,
+        ?int $absoluteExpiresAt = null,
     ): RefreshTokenRecord {
         $id = $this->nextId++;
+        $effectiveExpiresAt = $absoluteExpiresAt !== null ? min($expiresAt, $absoluteExpiresAt) : $expiresAt;
+        $safeUserAgent = $this->normalizeUserAgent($userAgent);
         $this->rows[$id] = [
             'id' => $id,
             'user_id' => $userId,
@@ -53,15 +63,52 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
             'previous_token_hash' => null,
             'rotated_at' => null,
             'access_token_hash' => $accessTokenHash,
-            'expires_at' => $expiresAt,
+            'expires_at' => $effectiveExpiresAt,
+            'absolute_expires_at' => $absoluteExpiresAt,
+            'generation' => 1,
             'last_used_at' => null,
             'revoked_at' => null,
             'ip_address' => $ipAddress,
-            'user_agent' => $userAgent,
+            'user_agent' => $safeUserAgent,
             'created_at' => time(),
         ];
 
         return $this->toRecord($this->rows[$id]);
+    }
+
+    public function createWithSessionLimit(
+        int|string $userId,
+        int $maxSessions,
+        string $sessionId,
+        string $tokenHash,
+        string $accessTokenHash,
+        int $expiresAt,
+        ?int $absoluteExpiresAt = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): RefreshTokenRecord {
+        $limit = max(1, $maxSessions);
+
+        while ($this->countActiveForUser($userId) >= $limit) {
+            $oldest = $this->findOldestActiveForUser($userId);
+
+            if ($oldest === null) {
+                break;
+            }
+
+            $this->revokeBySessionId($oldest->sessionId, $userId);
+        }
+
+        return $this->create(
+            userId: $userId,
+            sessionId: $sessionId,
+            tokenHash: $tokenHash,
+            accessTokenHash: $accessTokenHash,
+            expiresAt: $expiresAt,
+            ipAddress: $ipAddress,
+            userAgent: $userAgent,
+            absoluteExpiresAt: $absoluteExpiresAt,
+        );
     }
 
     public function findByTokenHash(string $tokenHash): ?RefreshTokenRecord
@@ -86,6 +133,27 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         return null;
     }
 
+    public function findByHistoricalTokenHash(string $tokenHash): ?array
+    {
+        if (! isset($this->history[$tokenHash])) {
+            return null;
+        }
+
+        $entry = $this->history[$tokenHash];
+
+        foreach ($this->rows as $row) {
+            if ($row['session_id'] === $entry['session_id']) {
+                return [
+                    'session' => $this->toRecord($row),
+                    'generation' => $entry['generation'],
+                    'consumed_at' => $entry['consumed_at'],
+                ];
+            }
+        }
+
+        return null;
+    }
+
     public function findActiveByAccessToken(
         string $sessionId,
         int|string $userId,
@@ -94,12 +162,16 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $row) {
+            $effectiveExpiry = $row['absolute_expires_at'] !== null
+                ? min($row['expires_at'], $row['absolute_expires_at'])
+                : $row['expires_at'];
+
             if (
                 $row['session_id'] === $sessionId
                 && (string) $row['user_id'] === (string) $userId
                 && $row['access_token_hash'] === $accessTokenHash
                 && $row['revoked_at'] === null
-                && $row['expires_at'] > $now
+                && $effectiveExpiry > $now
             ) {
                 if ($this->users !== null) {
                     $credentials = $this->users->findCredentialsById($userId);
@@ -128,20 +200,42 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $id => $row) {
+            $effectiveCurrentExpiry = $row['absolute_expires_at'] !== null
+                ? min($row['expires_at'], $row['absolute_expires_at'])
+                : $row['expires_at'];
+
             if (
                 $row['session_id'] === $sessionId
                 && $row['token_hash'] === $previousTokenHash
                 && $row['revoked_at'] === null
-                && $row['expires_at'] > $now
+                && $effectiveCurrentExpiry > $now
             ) {
+                $effectiveNextExpiry = $row['absolute_expires_at'] !== null
+                    ? min($newExpiresAt, $row['absolute_expires_at'])
+                    : $newExpiresAt;
+
+                if ($effectiveNextExpiry <= $now) {
+                    return false;
+                }
+
+                $consumedGeneration = $row['generation'];
                 $this->rows[$id]['previous_token_hash'] = $previousTokenHash;
                 $this->rows[$id]['rotated_at'] = $now;
                 $this->rows[$id]['token_hash'] = $newTokenHash;
                 $this->rows[$id]['access_token_hash'] = $newAccessTokenHash;
-                $this->rows[$id]['expires_at'] = $newExpiresAt;
+                $this->rows[$id]['expires_at'] = $effectiveNextExpiry;
+                $this->rows[$id]['generation'] = $consumedGeneration + 1;
                 $this->rows[$id]['last_used_at'] = $now;
                 $this->rows[$id]['ip_address'] = $ipAddress;
-                $this->rows[$id]['user_agent'] = $userAgent;
+                $this->rows[$id]['user_agent'] = $this->normalizeUserAgent($userAgent);
+
+                $this->history[$previousTokenHash] = [
+                    'session_id' => $sessionId,
+                    'user_id' => $row['user_id'],
+                    'generation' => $consumedGeneration,
+                    'consumed_at' => $now,
+                    'expires_at' => $row['absolute_expires_at'] ?? $effectiveNextExpiry,
+                ];
 
                 return true;
             }
@@ -206,10 +300,14 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $now = time();
 
         foreach ($this->rows as $row) {
+            $effectiveExpiry = $row['absolute_expires_at'] !== null
+                ? min($row['expires_at'], $row['absolute_expires_at'])
+                : $row['expires_at'];
+
             if (
                 (string) $row['user_id'] === (string) $userId
                 && $row['revoked_at'] === null
-                && $row['expires_at'] > $now
+                && $effectiveExpiry > $now
             ) {
                 $count++;
             }
@@ -224,10 +322,14 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $oldest = null;
 
         foreach ($this->rows as $row) {
+            $effectiveExpiry = $row['absolute_expires_at'] !== null
+                ? min($row['expires_at'], $row['absolute_expires_at'])
+                : $row['expires_at'];
+
             if (
                 (string) $row['user_id'] === (string) $userId
                 && $row['revoked_at'] === null
-                && $row['expires_at'] > $now
+                && $effectiveExpiry > $now
             ) {
                 if ($oldest === null || $row['id'] < $oldest['id']) {
                     $oldest = $row;
@@ -243,9 +345,17 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
         $cutoff = time() - (max(0, $retentionDays) * 86400);
         $pruned = 0;
 
+        foreach ($this->history as $hash => $entry) {
+            if ($entry['expires_at'] <= $cutoff) {
+                unset($this->history[$hash]);
+                $pruned++;
+            }
+        }
+
         foreach ($this->rows as $id => $row) {
             $isOldRevoked = $row['revoked_at'] !== null && $row['revoked_at'] <= $cutoff;
-            $isOldExpired = $row['expires_at'] <= $cutoff;
+            $isOldExpired = $row['expires_at'] <= $cutoff
+                || ($row['absolute_expires_at'] !== null && $row['absolute_expires_at'] <= $cutoff);
 
             if ($isOldRevoked || $isOldExpired) {
                 unset($this->rows[$id]);
@@ -261,11 +371,45 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
      */
     public function backdateRotatedAt(string $previousTokenHash, int $secondsAgo): void
     {
+        $targetTime = time() - $secondsAgo;
+
         foreach ($this->rows as $id => $row) {
             if ($row['previous_token_hash'] === $previousTokenHash) {
-                $this->rows[$id]['rotated_at'] = time() - $secondsAgo;
+                $this->rows[$id]['rotated_at'] = $targetTime;
             }
         }
+
+        if (isset($this->history[$previousTokenHash])) {
+            $this->history[$previousTokenHash]['consumed_at'] = $targetTime;
+        }
+    }
+
+    /**
+     * Test helper to deterministically backdate a session's idle or absolute expiry.
+     */
+    public function expireSession(string $sessionId, ?int $expiresAt = null, ?int $absoluteExpiresAt = null): void
+    {
+        foreach ($this->rows as $id => $row) {
+            if ($row['session_id'] === $sessionId) {
+                if ($expiresAt !== null) {
+                    $this->rows[$id]['expires_at'] = $expiresAt;
+                }
+                if ($absoluteExpiresAt !== null) {
+                    $this->rows[$id]['absolute_expires_at'] = $absoluteExpiresAt;
+                }
+            }
+        }
+    }
+
+    private function normalizeUserAgent(?string $userAgent): ?string
+    {
+        if ($userAgent === null) {
+            return null;
+        }
+
+        $trimmed = trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $userAgent) ?? $userAgent);
+
+        return $trimmed === '' ? null : mb_substr($trimmed, 0, 512);
     }
 
     /**
@@ -278,6 +422,8 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
      *     rotated_at: ?int,
      *     access_token_hash: string,
      *     expires_at: int,
+     *     absolute_expires_at: ?int,
+     *     generation: int,
      *     last_used_at: ?int,
      *     revoked_at: ?int,
      *     ip_address: ?string,
@@ -300,6 +446,8 @@ final class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInte
             revokedAt: $row['revoked_at'],
             ipAddress: $row['ip_address'],
             userAgent: $row['user_agent'],
+            absoluteExpiresAt: $row['absolute_expires_at'],
+            generation: $row['generation'],
         );
     }
 }

@@ -14,11 +14,35 @@ interface RefreshTokenRepositoryInterface
         int $expiresAt,
         ?string $ipAddress = null,
         ?string $userAgent = null,
+        ?int $absoluteExpiresAt = null,
+    ): RefreshTokenRecord;
+
+    /**
+     * Atomically enforces the per-user concurrent session limit (evicting oldest active
+     * sessions as needed) and inserts the new session row under a serialized user lock.
+     */
+    public function createWithSessionLimit(
+        int|string $userId,
+        int $maxSessions,
+        string $sessionId,
+        string $tokenHash,
+        string $accessTokenHash,
+        int $expiresAt,
+        ?int $absoluteExpiresAt = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
     ): RefreshTokenRecord;
 
     public function findByTokenHash(string $tokenHash): ?RefreshTokenRecord;
 
     public function findByPreviousTokenHash(string $tokenHash): ?RefreshTokenRecord;
+
+    /**
+     * Looks up a previously consumed refresh token hash across the entire session family history.
+     *
+     * @return array{session: RefreshTokenRecord, generation: int, consumed_at: int}|null
+     */
+    public function findByHistoricalTokenHash(string $tokenHash): ?array;
 
     /**
      * Validates an active, unrevoked session bound to the exact access token hash
@@ -31,9 +55,8 @@ interface RefreshTokenRepositoryInterface
     ): ?RefreshTokenRecord;
 
     /**
-     * In-place Compare-and-Swap rotation on the existing session row.
-     * Moves token_hash -> previous_token_hash, sets rotated_at = NOW(), and installs
-     * the new refresh & access token hashes atomically.
+     * Atomically rotates the session row via Compare-and-Swap and records the consumed
+     * token hash in refresh_token_history inside the same transaction.
      */
     public function rotateInPlace(
         string $sessionId,
@@ -56,7 +79,7 @@ interface RefreshTokenRepositoryInterface
     public function findOldestActiveForUser(int|string $userId): ?RefreshTokenRecord;
 
     /**
-     * Deletes expired or revoked refresh sessions older than the retention window.
+     * Deletes expired or revoked refresh sessions and expired token history rows.
      */
     public function pruneExpiredOrRevoked(int $retentionDays = 30): int;
 }

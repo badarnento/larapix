@@ -36,7 +36,6 @@ it('verifies every registered HTTP route enforces auth or explicit public allowl
         'POST /api/v1/auth/verify-otp',
         'POST /api/v1/auth/refresh',
         'POST /api/v1/auth/logout',
-        'POST /api/v1/users',
     ];
 
     foreach ($routes as $route) {
@@ -68,48 +67,80 @@ it('verifies every registered HTTP route enforces auth or explicit public allowl
     }
 });
 
-it('ignores spoofed X-Forwarded-For unless proxy is explicitly trusted and resets cleanly', function (): void {
-    /** @var Application $app */
-    $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
-    $app->withoutEnvLoading()->boot(RuntimeMode::Http);
+it('configures trusted proxies once at bootstrap and ignores X-Forwarded-For, Host, and Prefix unless explicitly trusted', function (): void {
+    $makeApp = static function (string $proxies): Application {
+        $previous = getenv('TRUSTED_PROXIES');
+        putenv('TRUSTED_PROXIES=' . $proxies);
+        $_ENV['TRUSTED_PROXIES'] = $proxies;
+        $_SERVER['TRUSTED_PROXIES'] = $proxies;
 
-    $router = $app->container()->make(Router::class);
-    $router->get('/api/v1/client-ip', static fn(Request $request) => ApiResponse::success(['ip' => $request->ip()]));
+        try {
+            /** @var Application $app */
+            $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+            $app->withoutEnvLoading()->boot(RuntimeMode::Http);
 
-    $kernel = $app->container()->make(HttpKernel::class);
+            $router = $app->container()->make(Router::class);
+            $router->get('/api/v1/client-ip', static fn(Request $request) => ApiResponse::success([
+                'ip' => $request->ip(),
+                'host' => $request->getHost(),
+                'base_url' => $request->getBaseUrl(),
+            ]));
 
-    // Untrusted proxy: X-Forwarded-For MUST be ignored
-    $app->config()->set('http.trusted_proxies.proxies', '');
+            return $app;
+        } finally {
+            if ($previous === false) {
+                putenv('TRUSTED_PROXIES');
+                unset($_ENV['TRUSTED_PROXIES'], $_SERVER['TRUSTED_PROXIES']);
+            } else {
+                putenv('TRUSTED_PROXIES=' . $previous);
+                $_ENV['TRUSTED_PROXIES'] = $previous;
+                $_SERVER['TRUSTED_PROXIES'] = $previous;
+            }
+        }
+    };
+
+    // 1. Untrusted proxy: X-Forwarded-For MUST be ignored
+    $untrustedKernel = $makeApp('')->container()->make(HttpKernel::class);
     $req1 = Request::create('/api/v1/client-ip', 'GET', [], [], [], [
         'REMOTE_ADDR' => '10.0.0.5',
+        'HTTP_HOST' => 'api.larapix.test',
         'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
+        'HTTP_X_FORWARDED_HOST' => 'evil.example.test',
+        'HTTP_X_FORWARDED_PREFIX' => '/spoofed',
     ]);
-    $res1 = $kernel->handle($req1);
-    $kernel->terminate($req1, $res1);
-    $ip1 = json_decode((string) $res1->getContent(), true, 512, JSON_THROW_ON_ERROR)['data']['ip'];
+    $res1 = $untrustedKernel->handle($req1);
+    $untrustedKernel->terminate($req1, $res1);
+    $data1 = json_decode((string) $res1->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
 
-    expect($ip1)->toBe('10.0.0.5');
+    expect($data1['ip'])->toBe('10.0.0.5')
+        ->and($data1['host'])->toBe('api.larapix.test')
+        ->and($data1['base_url'])->toBe('');
 
-    // Trusted proxy: X-Forwarded-For is honored
-    $app->config()->set('http.trusted_proxies.proxies', '10.0.0.5');
+    // 2. Trusted proxy: X-Forwarded-For is honored, while X-Forwarded-Host and X-Forwarded-Prefix stay ignored by default
+    $trustedKernel = $makeApp('10.0.0.5')->container()->make(HttpKernel::class);
     $req2 = Request::create('/api/v1/client-ip', 'GET', [], [], [], [
         'REMOTE_ADDR' => '10.0.0.5',
+        'HTTP_HOST' => 'api.larapix.test',
         'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
+        'HTTP_X_FORWARDED_HOST' => 'evil.example.test',
+        'HTTP_X_FORWARDED_PREFIX' => '/spoofed',
     ]);
-    $res2 = $kernel->handle($req2);
-    $kernel->terminate($req2, $res2);
-    $ip2 = json_decode((string) $res2->getContent(), true, 512, JSON_THROW_ON_ERROR)['data']['ip'];
+    $res2 = $trustedKernel->handle($req2);
+    $trustedKernel->terminate($req2, $res2);
+    $data2 = json_decode((string) $res2->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
 
-    expect($ip2)->toBe('203.0.113.99');
+    expect($data2['ip'])->toBe('203.0.113.99')
+        ->and($data2['host'])->toBe('api.larapix.test')
+        ->and($data2['base_url'])->toBe('');
 
-    // Reset back to untrusted: stale trusted proxy must NOT persist
-    $app->config()->set('http.trusted_proxies.proxies', '');
+    // 3. Re-booting untrusted app resets bootstrap state cleanly
+    $untrustedAgainKernel = $makeApp('')->container()->make(HttpKernel::class);
     $req3 = Request::create('/api/v1/client-ip', 'GET', [], [], [], [
         'REMOTE_ADDR' => '10.0.0.5',
         'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
     ]);
-    $res3 = $kernel->handle($req3);
-    $kernel->terminate($req3, $res3);
+    $res3 = $untrustedAgainKernel->handle($req3);
+    $untrustedAgainKernel->terminate($req3, $res3);
     $ip3 = json_decode((string) $res3->getContent(), true, 512, JSON_THROW_ON_ERROR)['data']['ip'];
 
     expect($ip3)->toBe('10.0.0.5');

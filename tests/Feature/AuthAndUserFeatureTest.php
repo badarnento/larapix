@@ -18,6 +18,7 @@ use Firebase\JWT\JWT;
 use Larapix\Core\Application\Application;
 use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Application\RuntimeMode;
+use Larapix\Core\Contracts\TransactionManagerInterface;
 use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Database\MigrationRunner;
 use Larapix\Core\Database\SeederRunner;
@@ -29,6 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Fixtures\InMemoryOtpRepository;
 use Tests\Fixtures\InMemoryRbacRepository;
 use Tests\Fixtures\InMemoryRefreshTokenRepository;
+use Tests\Fixtures\InMemoryTransactionManager;
 use Tests\Fixtures\InMemoryUserRepository;
 
 /**
@@ -58,6 +60,7 @@ function bootAuthUserHttpApp(array $authConfigOverrides = []): Application
         $app->container()->instance(RbacRepositoryInterface::class, $memoryRbac);
         $app->container()->instance(RefreshTokenRepositoryInterface::class, $memoryRefresh);
         $app->container()->instance(OtpRepositoryInterface::class, $memoryOtps);
+        $app->container()->instance(TransactionManagerInterface::class, new InMemoryTransactionManager());
     }
 
     return $app;
@@ -133,10 +136,15 @@ function backdatePreviousRefreshRotation(Application $app, string $previousPlain
     }
 
     $db = $app->container()->make(DatabaseManager::class);
+    $backdated = gmdate('Y-m-d H:i:s', time() - $secondsAgo);
     $db->connection()
         ->table($db->table(\Larapix\Core\Database\SchemaResolver::CREDENTIALS, 'refresh_sessions'))
         ->where('previous_token_hash', $hash)
-        ->update(['rotated_at' => gmdate('Y-m-d H:i:s', time() - $secondsAgo)]);
+        ->update(['rotated_at' => $backdated]);
+    $db->connection()
+        ->table($db->table(\Larapix\Core\Database\SchemaResolver::CREDENTIALS, 'refresh_token_history'))
+        ->where('token_hash', $hash)
+        ->update(['consumed_at' => $backdated]);
 }
 
 it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocation on deactivation', function (): void {
@@ -145,12 +153,27 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
     provisionTestAdmin($app);
     $kernel = $app->container()->make(HttpKernel::class);
 
-    // 1. Register least-privilege user (gets `user` role by default)
+    // 0. Unauthenticated POST /api/v1/users MUST fail closed with 401
+    expect(sendJson($kernel, 'POST', '/api/v1/users', [
+        'name' => 'Anon',
+        'email' => 'anon@example.com',
+        'password' => 'SecretPass123!',
+    ])['status'])->toBe(401);
+
+    // Provisioned Admin logs in first to manage users
+    $adminLogin = sendJson($kernel, 'POST', '/api/v1/auth/login', [
+        'email' => 'admin@larapix.test',
+        'password' => 'AdminSecret123!',
+    ]);
+    expect($adminLogin['status'])->toBe(200);
+    $adminToken = (string) $adminLogin['body']['data']['access_token'];
+
+    // 1. Admin creates least-privilege user (gets `user` role with NO global users.read permission)
     $created = sendJson($kernel, 'POST', '/api/v1/users', [
         'name' => 'Alice Doe',
         'email' => 'alice@example.com',
         'password' => 'SecretPass123!',
-    ]);
+    ], $adminToken);
 
     expect($created['status'])->toBe(201)
         ->and($created['body']['success'])->toBeTrue()
@@ -164,7 +187,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
         'name' => 'Alice Clone',
         'email' => 'ALICE@example.com',
         'password' => 'SecretPass123!',
-    ]);
+    ], $adminToken);
     expect($duplicate['status'])->toBe(409);
 
     // 3. Invalid login returns 401
@@ -194,18 +217,26 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
 
     $aliceToken = (string) $aliceLogin['body']['data']['access_token'];
 
-    // 5. Protected /auth/me includes roles & permissions (least-privilege `user`)
+    // 5. Protected /auth/me works for standard user with zero global directory permissions
     $me = sendJson($kernel, 'GET', '/api/v1/auth/me', [], $aliceToken);
     expect($me['status'])->toBe(200)
         ->and($me['body']['data']['id'])->toBe($userId)
         ->and($me['body']['data']['email'])->toBe('alice@example.com')
         ->and($me['body']['data']['roles'])->toBe(['user'])
-        ->and($me['body']['data']['permissions'])->toBe(['users.read']);
+        ->and($me['body']['data']['permissions'])->toBe([]);
 
-    // 6. Standard user can read users (`users.read`), but gets 403 on write/delete/roles
+    // 6. Standard user is denied global directory reads as well as write/delete/roles (403)
+    expect(sendJson($kernel, 'GET', '/api/v1/users', [], $aliceToken)['status'])->toBe(403);
+    expect(sendJson($kernel, 'GET', '/api/v1/users/' . $userId, [], $aliceToken)['status'])->toBe(403);
+    expect(sendJson($kernel, 'POST', '/api/v1/users', ['name' => 'X', 'email' => 'x@example.com', 'password' => 'SecretPass123!'], $aliceToken)['status'])->toBe(403);
+    expect(sendJson($kernel, 'PUT', '/api/v1/users/' . $userId, ['name' => 'Forbidden'], $aliceToken)['status'])->toBe(403);
+    expect(sendJson($kernel, 'DELETE', '/api/v1/users/' . $userId, [], $aliceToken)['status'])->toBe(403);
+    expect(sendJson($kernel, 'GET', '/api/v1/auth/roles', [], $aliceToken)['status'])->toBe(403);
+
+    // 7. Admin reads paginated users & roles cleanly
     $expectedKeys = ['id', 'name', 'email', 'is_active', 'created_at', 'updated_at'];
 
-    $listed = sendJson($kernel, 'GET', '/api/v1/users?page=1&per_page=1', [], $aliceToken);
+    $listed = sendJson($kernel, 'GET', '/api/v1/users?page=1&per_page=1', [], $adminToken);
     expect($listed['status'])->toBe(200)
         ->and($listed['body']['data'])->toHaveCount(1)
         ->and($listed['body']['meta']['pagination'])->toBe([
@@ -217,22 +248,10 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
         ])
         ->and(array_keys($listed['body']['data'][0]))->toBe($expectedKeys);
 
-    $shown = sendJson($kernel, 'GET', '/api/v1/users/' . $userId, [], $aliceToken);
+    $shown = sendJson($kernel, 'GET', '/api/v1/users/' . $userId, [], $adminToken);
     expect($shown['status'])->toBe(200)
         ->and($shown['body']['data']['name'])->toBe('Alice Doe')
         ->and(array_keys($shown['body']['data']))->toBe($expectedKeys);
-
-    expect(sendJson($kernel, 'PUT', '/api/v1/users/' . $userId, ['name' => 'Forbidden'], $aliceToken)['status'])->toBe(403);
-    expect(sendJson($kernel, 'DELETE', '/api/v1/users/' . $userId, [], $aliceToken)['status'])->toBe(403);
-    expect(sendJson($kernel, 'GET', '/api/v1/auth/roles', [], $aliceToken)['status'])->toBe(403);
-
-    // 7. Provisioned Admin has full RBAC permissions
-    $adminLogin = sendJson($kernel, 'POST', '/api/v1/auth/login', [
-        'email' => 'admin@larapix.test',
-        'password' => 'AdminSecret123!',
-    ]);
-    expect($adminLogin['status'])->toBe(200);
-    $adminToken = (string) $adminLogin['body']['data']['access_token'];
 
     $rolesRes = sendJson($kernel, 'GET', '/api/v1/auth/roles', [], $adminToken);
     expect($rolesRes['status'])->toBe(200)
@@ -249,7 +268,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
         'name' => 'Bob Smith',
         'email' => 'bob@example.com',
         'password' => 'SecretPass123!',
-    ]);
+    ], $adminToken);
     expect($bob['status'])->toBe(201);
 
     $repo = $app->container()->make(UserRepositoryInterface::class);
@@ -284,7 +303,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
     $missingUpdate = sendJson($kernel, 'PUT', '/api/v1/users/999999', ['name' => 'Ghost'], $adminToken);
     expect($missingUpdate['status'])->toBe(404);
 
-    // Deactivating account IMMEDIATELY revokes Alice's active JWT via stateful session check AND blocks future logins
+    // Deactivating account IMMEDIATELY revokes Alice's active sessions & returns generic 401 on login (no inactive oracle)
     $deactivated = sendJson($kernel, 'PUT', '/api/v1/users/' . $userId, ['is_active' => false], $adminToken);
     expect($deactivated['status'])->toBe(200)
         ->and($deactivated['body']['data']['is_active'])->toBeFalse();
@@ -296,7 +315,7 @@ it('executes full User CRUD, RBAC, HttpOnly cookie sessions, and instant revocat
         'password' => 'SecretPass123!',
     ]);
     expect($inactiveLogin['status'])->toBe(401)
-        ->and($inactiveLogin['body']['message'])->toContain('inactive');
+        ->and($inactiveLogin['body']['message'])->toBe('Invalid email or password.');
 
     // Admin deletes user -> RFC-compliant empty 204
     $deleted = sendJson($kernel, 'DELETE', '/api/v1/users/' . $userId, [], $adminToken);
@@ -313,19 +332,36 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     provisionTestAdmin($app);
     $kernel = $app->container()->make(HttpKernel::class);
 
-    $alice = sendJson($kernel, 'POST', '/api/v1/users', [
-        'name' => 'Alice Refresh',
-        'email' => 'alice-refresh@example.com',
-        'password' => 'SecretPass123!',
-    ]);
-    $aliceId = (int) $alice['body']['data']['id'];
-
     $adminToken = (string) sendJson($kernel, 'POST', '/api/v1/auth/login', [
         'email' => 'admin@larapix.test',
         'password' => 'AdminSecret123!',
     ])['body']['data']['access_token'];
 
-    // Login produces access token A1 + HttpOnly cookie R1
+    $alice = sendJson($kernel, 'POST', '/api/v1/users', [
+        'name' => 'Alice Refresh',
+        'email' => 'alice-refresh@example.com',
+        'password' => 'SecretPass123!',
+    ], $adminToken);
+    $aliceId = (int) $alice['body']['data']['id'];
+
+    // Initial login produces pre-role-change session
+    $initialLogin = sendJson($kernel, 'POST', '/api/v1/auth/login', [
+        'email' => 'alice-refresh@example.com',
+        'password' => 'SecretPass123!',
+    ]);
+    $preRoleAccess = (string) $initialLogin['body']['data']['access_token'];
+    $preRoleRefresh = (string) $initialLogin['cookies']['larapix_rt']->getValue();
+
+    // Promote Alice to `admin` via RBAC endpoint -> immediately invalidates prior sessions
+    $synced = sendJson($kernel, 'PUT', '/api/v1/auth/users/' . $aliceId . '/roles', [
+        'roles' => ['admin'],
+    ], $adminToken);
+    expect($synced['status'])->toBe(200)
+        ->and($synced['body']['data']['roles'])->toBe(['admin']);
+    expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $preRoleAccess)['status'])->toBe(401);
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $preRoleRefresh])['status'])->toBe(401);
+
+    // Fresh login produces access token A1 (with `admin` permissions) + HttpOnly cookie R1
     $login1 = sendJson($kernel, 'POST', '/api/v1/auth/login', [
         'email' => 'alice-refresh@example.com',
         'password' => 'SecretPass123!',
@@ -333,17 +369,10 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     $a1 = (string) $login1['body']['data']['access_token'];
     $r1 = (string) $login1['cookies']['larapix_rt']->getValue();
 
-    // Promote Alice to `admin` via RBAC endpoint
-    $synced = sendJson($kernel, 'PUT', '/api/v1/auth/users/' . $aliceId . '/roles', [
-        'roles' => ['admin'],
-    ], $adminToken);
-    expect($synced['status'])->toBe(200)
-        ->and($synced['body']['data']['roles'])->toBe(['admin']);
-
     // Strict cookie mode ignores refresh_token in body when cookie is absent
     expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', ['refresh_token' => $r1])['status'])->toBe(401);
 
-    // Refresh via cookie R1 -> rotates in-place to R2 + A2 (with updated `admin` permissions)
+    // Refresh via cookie R1 -> rotates in-place to R2 + A2
     $refreshed = sendJson($kernel, 'POST', '/api/v1/auth/refresh', [], null, ['larapix_rt' => $r1]);
     expect($refreshed['status'])->toBe(200)
         ->and(array_key_exists('refresh_token', $refreshed['body']['data']))->toBeFalse()
@@ -353,7 +382,7 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
     $a2 = (string) $refreshed['body']['data']['access_token'];
     expect($r2)->not->toBe($r1);
 
-    // Instant revocation: previous access token A1 is immediately invalidated after rotation; A2 works with new permissions
+    // Instant revocation: previous access token A1 is immediately invalidated after rotation; A2 works with admin permissions
     expect(sendJson($kernel, 'GET', '/api/v1/auth/me', [], $a1)['status'])->toBe(401);
     expect(sendJson($kernel, 'GET', '/api/v1/auth/roles', [], $a2)['status'])->toBe(200);
 
@@ -478,13 +507,8 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
 it('supports configurable body and both refresh transport modes cleanly', function (): void {
     // 1. Body-only mode (mobile/API clients): returns refresh_token in JSON and sets NO cookie
     $bodyApp = bootAuthUserHttpApp(['refresh_token.transport' => 'body']);
+    $bodyApp->container()->make(\App\Modules\User\UserService::class)->create('Mobile User', 'mobile@example.com', 'SecretPass123!');
     $bodyKernel = $bodyApp->container()->make(HttpKernel::class);
-
-    sendJson($bodyKernel, 'POST', '/api/v1/users', [
-        'name' => 'Mobile User',
-        'email' => 'mobile@example.com',
-        'password' => 'SecretPass123!',
-    ]);
 
     $login = sendJson($bodyKernel, 'POST', '/api/v1/auth/login', [
         'email' => 'mobile@example.com',
@@ -504,13 +528,8 @@ it('supports configurable body and both refresh transport modes cleanly', functi
 
     // 2. Both mode: sets HttpOnly cookie AND returns refresh_token in JSON
     $bothApp = bootAuthUserHttpApp(['refresh_token.transport' => 'both']);
+    $bothApp->container()->make(\App\Modules\User\UserService::class)->create('Hybrid User', 'hybrid@example.com', 'SecretPass123!');
     $bothKernel = $bothApp->container()->make(HttpKernel::class);
-
-    sendJson($bothKernel, 'POST', '/api/v1/users', [
-        'name' => 'Hybrid User',
-        'email' => 'hybrid@example.com',
-        'password' => 'SecretPass123!',
-    ]);
 
     $bothLogin = sendJson($bothKernel, 'POST', '/api/v1/auth/login', [
         'email' => 'hybrid@example.com',
@@ -565,15 +584,10 @@ it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both 
         }
     });
 
+    $app->container()->make(\App\Modules\User\UserService::class)->create('Otp User', 'otp@example.com', 'SecretPass123!');
     $kernel = $app->container()->make(HttpKernel::class);
 
-    sendJson($kernel, 'POST', '/api/v1/users', [
-        'name' => 'Otp User',
-        'email' => 'otp@example.com',
-        'password' => 'SecretPass123!',
-    ]);
-
-    // Missing/invalid Turnstile token fails with 400 on both /login and /send-otp
+    // Missing/invalid Turnstile token fails with 400 on /login, /send-otp, and /verify-otp
     expect(sendJson($kernel, 'POST', '/api/v1/auth/login', [
         'email' => 'otp@example.com',
         'password' => 'SecretPass123!',
@@ -603,15 +617,23 @@ it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both 
         'turnstile_token' => 'valid-turnstile-token',
     ])['status'])->toBe(429);
 
+    // Missing Turnstile on /verify-otp is rejected with 400
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
+        'email' => 'otp@example.com',
+        'otp' => '000000',
+    ])['status'])->toBe(400);
+
     // Wrong OTP attempt #1 -> 401; attempt #2 (reaches max_attempts=2) -> 429 and discards OTP
     expect(sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
         'email' => 'otp@example.com',
         'otp' => '000000',
+        'turnstile_token' => 'valid-turnstile-token',
     ])['status'])->toBe(401);
 
     expect(sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
         'email' => 'otp@example.com',
         'otp' => '000001',
+        'turnstile_token' => 'valid-turnstile-token',
     ])['status'])->toBe(429);
 
     // Re-issue fresh OTP via /send-otp (previous OTP was discarded on max_attempts)
@@ -627,6 +649,7 @@ it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both 
     $verified = sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
         'email' => 'otp@example.com',
         'otp' => $freshCode,
+        'turnstile_token' => 'valid-turnstile-token',
     ]);
     expect($verified['status'])->toBe(200)
         ->and($verified['body']['data']['access_token'])->toBeString()
@@ -636,28 +659,24 @@ it('enforces configurable OTP and Cloudflare Turnstile flows while keeping both 
     expect(sendJson($kernel, 'POST', '/api/v1/auth/verify-otp', [
         'email' => 'otp@example.com',
         'otp' => $freshCode,
+        'turnstile_token' => 'valid-turnstile-token',
     ])['status'])->toBe(401);
 
-    // LogOtpDelivery fails closed in production
+    // LogOtpDelivery fails closed in production and staging (anything outside local/testing)
     $prodDelivery = new LogOtpDelivery(new NullLogger(), 'production');
     expect(static fn() => $prodDelivery->send('otp@example.com', '123456', 300, 'Otp User'))
+        ->toThrow(ConfigurationException::class, 'OtpDeliveryInterface');
+    $stagingDelivery = new LogOtpDelivery(new NullLogger(), 'staging');
+    expect(static fn() => $stagingDelivery->send('otp@example.com', '123456', 300, 'Otp User'))
         ->toThrow(ConfigurationException::class, 'OtpDeliveryInterface');
 });
 
 it('prevents cross-request auth takeover in persistent FrankenPHP worker mode', function (): void {
     $app = bootAuthUserHttpApp();
+    $userService = $app->container()->make(\App\Modules\User\UserService::class);
+    $userService->create('Alice', 'alice@worker.test', 'SecretPass123!');
+    $userService->create('Bob', 'bob@worker.test', 'SecretPass123!');
     $kernel = $app->container()->make(HttpKernel::class);
-
-    sendJson($kernel, 'POST', '/api/v1/users', [
-        'name' => 'Alice',
-        'email' => 'alice@worker.test',
-        'password' => 'SecretPass123!',
-    ]);
-    sendJson($kernel, 'POST', '/api/v1/users', [
-        'name' => 'Bob',
-        'email' => 'bob@worker.test',
-        'password' => 'SecretPass123!',
-    ]);
 
     $aliceToken = (string) sendJson($kernel, 'POST', '/api/v1/auth/login', [
         'email' => 'alice@worker.test',

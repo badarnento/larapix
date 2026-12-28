@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace Larapix\Core\Database;
 
+use Closure;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\DatabaseMigrationRepository;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
 use Larapix\Core\Contracts\MigrationRunnerInterface;
+use RuntimeException;
 
 /**
  * Integrates illuminate/database's native Migrator and DatabaseMigrationRepository
- * so standard Laravel migration files run cleanly without laravel/framework.
+ * with session-level database advisory locks (PostgreSQL pg_try_advisory_lock,
+ * MySQL GET_LOCK) to prevent concurrent multi-instance migration races.
+ * SQLite is single-file local storage and relies on SQLite's own database busy locking.
  */
 final class MigrationRunner implements MigrationRunnerInterface
 {
+    private const PGSQL_LOCK_KEY = 716420193;
+
+    private const MYSQL_LOCK_NAME = 'larapix_migrations_lock';
+
     private ?Migrator $migrator = null;
 
     private ?DatabaseMigrationRepository $repository = null;
@@ -24,6 +33,7 @@ final class MigrationRunner implements MigrationRunnerInterface
         private readonly string $migrationsPath,
         private readonly string $migrationsTable = 'migrations',
         private readonly ?SchemaResolver $schemas = null,
+        private readonly int $lockTimeoutSeconds = 15,
     ) {}
 
     /**
@@ -32,13 +42,15 @@ final class MigrationRunner implements MigrationRunnerInterface
      */
     public function migrate(?array $paths = null): array
     {
-        $migrator = $this->migrator();
-        $this->ensureRepositoryExists();
+        return $this->withMigrationLock(function () use ($paths): array {
+            $migrator = $this->migrator();
+            $this->ensureRepositoryExists();
 
-        $targetPaths = $paths ?? [$this->migrationsPath];
-        $migrated = $migrator->run($targetPaths);
+            $targetPaths = $paths ?? [$this->migrationsPath];
+            $migrated = $migrator->run($targetPaths);
 
-        return array_values($migrated);
+            return array_values($migrated);
+        });
     }
 
     /**
@@ -47,17 +59,107 @@ final class MigrationRunner implements MigrationRunnerInterface
      */
     public function rollback(int $steps = 0, ?array $paths = null): array
     {
-        $migrator = $this->migrator();
+        return $this->withMigrationLock(function () use ($steps, $paths): array {
+            $migrator = $this->migrator();
 
-        if (! $this->repository()->repositoryExists()) {
-            return [];
+            if (! $this->repository()->repositoryExists()) {
+                return [];
+            }
+
+            $targetPaths = $paths ?? [$this->migrationsPath];
+            $options = $steps > 0 ? ['step' => $steps] : [];
+            $rolledBack = $migrator->rollback($targetPaths, $options);
+
+            return array_values($rolledBack);
+        });
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    private function withMigrationLock(Closure $callback): mixed
+    {
+        $connection = $this->database->connection();
+        $driver = strtolower($connection->getDriverName());
+
+        if ($driver === 'pgsql') {
+            return $this->withPostgresAdvisoryLock($connection, $callback);
         }
 
-        $targetPaths = $paths ?? [$this->migrationsPath];
-        $options = $steps > 0 ? ['step' => $steps] : [];
-        $rolledBack = $migrator->rollback($targetPaths, $options);
+        if ($driver === 'mysql') {
+            return $this->withMysqlNamedLock($connection, $callback);
+        }
 
-        return array_values($rolledBack);
+        return $callback();
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    private function withPostgresAdvisoryLock(Connection $connection, Closure $callback): mixed
+    {
+        $deadline = microtime(true) + max(1, $this->lockTimeoutSeconds);
+        $acquired = false;
+
+        while (true) {
+            $row = $connection->selectOne('SELECT pg_try_advisory_lock(?) AS locked', [self::PGSQL_LOCK_KEY]);
+            $locked = is_object($row) && (bool) ($row->locked ?? false);
+
+            if ($locked) {
+                $acquired = true;
+
+                break;
+            }
+
+            if (microtime(true) >= $deadline) {
+                throw new RuntimeException(sprintf(
+                    'Timed out after %d second(s) waiting for PostgreSQL migration advisory lock (%d). Another migration process may be running.',
+                    max(1, $this->lockTimeoutSeconds),
+                    self::PGSQL_LOCK_KEY,
+                ));
+            }
+
+            usleep(100_000);
+        }
+
+        try {
+            return $callback();
+        } finally {
+            $connection->selectOne('SELECT pg_advisory_unlock(?)', [self::PGSQL_LOCK_KEY]);
+        }
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  Closure(): TReturn  $callback
+     * @return TReturn
+     */
+    private function withMysqlNamedLock(Connection $connection, Closure $callback): mixed
+    {
+        $timeout = max(1, $this->lockTimeoutSeconds);
+        $row = $connection->selectOne('SELECT GET_LOCK(?, ?) AS locked', [self::MYSQL_LOCK_NAME, $timeout]);
+        $acquired = is_object($row) && (int) ($row->locked ?? 0) === 1;
+
+        if (! $acquired) {
+            throw new RuntimeException(sprintf(
+                'Timed out after %d second(s) waiting for MySQL migration lock "%s". Another migration process may be running.',
+                $timeout,
+                self::MYSQL_LOCK_NAME,
+            ));
+        }
+
+        try {
+            return $callback();
+        } finally {
+            $connection->selectOne('SELECT RELEASE_LOCK(?)', [self::MYSQL_LOCK_NAME]);
+        }
     }
 
     /**

@@ -435,7 +435,9 @@ it('prunes expired and revoked refresh tokens via auth:prune-tokens without touc
     $app->withoutEnvLoading()->boot(RuntimeMode::Console);
 
     $repo = new \Tests\Fixtures\InMemoryRefreshTokenRepository();
+    $otpRepo = new \Tests\Fixtures\InMemoryOtpRepository();
     $app->container()->instance(\App\Modules\Auth\RefreshTokens\RefreshTokenRepositoryInterface::class, $repo);
+    $app->container()->instance(\App\Modules\Auth\Otp\OtpRepositoryInterface::class, $otpRepo);
 
     // Active future session (must survive)
     $repo->create(1, '01950000-0000-7000-8000-000000000001', hash('sha256', 'active-token'), hash('sha256', 'at-1'), time() + 3600);
@@ -464,6 +466,7 @@ it('provisions an explicit admin via auth:create-admin and refuses to elevate an
     $app->container()->instance(\App\Modules\User\UserRepositoryInterface::class, $userRepo);
     $app->container()->instance(\App\Modules\Auth\UserCredentialsProviderInterface::class, $userRepo);
     $app->container()->instance(\App\Modules\Auth\RbacRepositoryInterface::class, $rbacRepo);
+    $app->container()->instance(\Larapix\Core\Contracts\TransactionManagerInterface::class, new \Tests\Fixtures\InMemoryTransactionManager());
 
     $console = createConsoleKernel($app)->symfony();
     $tester = new CommandTester($console->find('auth:create-admin'));
