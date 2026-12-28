@@ -18,6 +18,10 @@ use Larapix\Core\Console\ConsoleKernel;
 */
 
 return static function (ConsoleKernel $console, Application $app): void {
+    if (! $app->modules()->isEnabled('auth')) {
+        return;
+    }
+
     $console->addCommand(new CreateAdminCommand($app->container()));
     $console->addCommand(new PruneRefreshTokensCommand($app->container()));
 };

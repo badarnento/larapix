@@ -312,7 +312,8 @@ PHP;
         $out1 = [];
         $code1 = -1;
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($temp . '/public/worker.php') . ' 2>&1', $out1, $code1);
-        expect($code1)->toBe(1);
+        expect($code1)->toBe(1)
+            ->and(implode("\n", $out1))->toContain('failed request cleanup');
     } finally {
         @unlink($temp . '/public/worker.php');
         @unlink($temp . '/bootstrap/runtime.php');
@@ -321,4 +322,44 @@ PHP;
         @rmdir($temp . '/bootstrap');
         @rmdir($temp);
     }
+});
+
+it('resolves global middleware against each request and releases matched route parameters', function (bool $scoped): void {
+    $app = bootRuntimeApp();
+    $kernel = $app->container()->make(HttpKernel::class);
+    $route = $app->container()->make(Router::class)->get('/probe/{id}', static fn(string $id) => ApiResponse::success(['id' => $id]));
+    if ($scoped) {
+        $app->container()->scoped(Tests\Fixtures\RequestProbeMiddleware::class);
+    }
+    $kernel->pushMiddleware(Tests\Fixtures\RequestProbeMiddleware::class);
+    $worker = new FrankenPhpWorkerRuntime($kernel, new ResponseEmitter());
+    foreach (['first', 'second'] as $id) {
+        $request = Request::create('/probe/' . $id, 'GET', server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $id]);
+        $response = $worker->handleOnce($request);
+        expect($response->headers->get('X-Probe'))->toBe($id . '/1')
+            ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+            ->and(json_decode((string) $response->getContent(), true)['data']['id'])->toBe($id)
+            ->and($app->container()->bound(Illuminate\Routing\Route::class))->toBeFalse()
+            ->and($route->hasParameters())->toBeFalse();
+    }
+})->with([false, true]);
+
+it('terminates request bindings after a streamed response fails during emission', function (): void {
+    $app = bootRuntimeApp();
+    $app->container()->make(Router::class)->get('/stream', static fn() => new Symfony\Component\HttpFoundation\StreamedResponse(
+        static fn() => throw new RuntimeException('stream failed'),
+    ));
+    $worker = new FrankenPhpWorkerRuntime(
+        $app->container()->make(HttpKernel::class),
+        new ResponseEmitter(),
+        loopRunner: static function (Closure $handle): bool {
+            $handle();
+
+            return false;
+        },
+        requestFactory: static fn() => Request::create('/stream'),
+    );
+    expect(fn() => $worker->run())->toThrow(RuntimeException::class, 'stream failed')
+        ->and($app->container()->bound(Request::class))->toBeFalse()
+        ->and($app->container()->make(Router::class)->underlying()->current())->toBeNull();
 });

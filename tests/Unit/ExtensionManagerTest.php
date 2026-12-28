@@ -114,7 +114,7 @@ it('never activates Scheduler extension during HTTP requests even when enabled',
 
     expect($httpManager->isEnabled('scheduler'))->toBeTrue()
         ->and($httpManager->isActive('scheduler'))->toBeFalse()
-        ->and($httpApp->container()->bound(SchedulerInterface::class))->toBeFalse();
+        ->and(fn() => $httpApp->container()->make(SchedulerInterface::class))->toThrow(ExtensionNotEnabledException::class, 'unavailable in http mode');
 
     /** @var Application $consoleApp */
     $consoleApp = require dirname(__DIR__, 2) . '/bootstrap/app.php';
@@ -126,4 +126,76 @@ it('never activates Scheduler extension during HTTP requests even when enabled',
 
     expect($consoleManager->isActive('scheduler'))->toBeTrue()
         ->and($consoleApp->container()->make(SchedulerInterface::class))->toBeInstanceOf(SchedulerInterface::class);
+});
+
+it('rejects an active extension whose registered dependency cannot run here', function (): void {
+    $reports = new class extends AbstractExtension {
+        public function name(): string
+        {
+            return 'reports';
+        }
+
+        public function dependencies(array $config = []): array
+        {
+            return ['scheduler'];
+        }
+    };
+    $manager = new ExtensionManager();
+    $manager->discover([$reports, Larapix\Extensions\Scheduler\SchedulerExtension::class], new ContainerAdapter());
+    expect(fn() => $manager->validate(['reports' => ['enabled' => true], 'scheduler' => ['enabled' => true]], RuntimeMode::Http))
+        ->toThrow(ExtensionException::class, 'inactive in http mode');
+});
+
+it('diagnoses missing extension prerequisites during validation', function (): void {
+    $extension = new class extends AbstractExtension {
+        public function name(): string
+        {
+            return 'reports';
+        }
+
+        public function dependencies(array $config = []): array
+        {
+            return ($config['needs_driver'] ?? false) ? ['missing-driver'] : [];
+        }
+
+        public function requiredSymbols(array $config = []): array
+        {
+            return ['ext:missing_test_driver' => 'test-driver'];
+        }
+    };
+    $manager = new ExtensionManager();
+    $manager->discover([$extension], new ContainerAdapter());
+    expect(fn() => $manager->validate(['reports' => ['enabled' => true, 'needs_driver' => true]], RuntimeMode::Http))
+        ->toThrow(ExtensionException::class, 'missing-driver')
+        ->and(fn() => $manager->validate(['reports' => ['enabled' => true]], RuntimeMode::Http))
+        ->toThrow(ExtensionException::class, 'test-driver');
+});
+
+it('skips required symbol checks for extensions inactive in the current runtime mode', function (): void {
+    $consoleOnly = new class extends AbstractExtension {
+        public function name(): string
+        {
+            return 'cli-worker';
+        }
+
+        public function supportedRuntimes(): array
+        {
+            return [RuntimeMode::Console];
+        }
+
+        public function requiredSymbols(array $config = []): array
+        {
+            return ['ext:missing_cli_only_ext' => 'ext-missing-cli-only'];
+        }
+    };
+
+    $manager = new ExtensionManager();
+    $manager->discover([$consoleOnly], new ContainerAdapter());
+
+    $manager->validate(['cli-worker' => ['enabled' => true]], RuntimeMode::Http);
+    expect($manager->isEnabled('cli-worker'))->toBeTrue()
+        ->and($manager->isActive('cli-worker'))->toBeFalse();
+
+    expect(fn() => $manager->validate(['cli-worker' => ['enabled' => true]], RuntimeMode::Console))
+        ->toThrow(ExtensionException::class, 'ext-missing-cli-only');
 });

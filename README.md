@@ -15,11 +15,11 @@
 - **Independent Composition Kernel**: Custom `Larapix\Core\Application\Application` composing individual `illuminate/*` packages (`^13.49`) with zero Blade, Vite, frontend, session, or static-facade bloat.
 - **13-Stage Deterministic Lifecycle**: Observable, fail-fast ordered bootstrap inside `Application::boot()` with runtime-scoped initialization (`Http`, `Console`, `QueueWorker`, `Scheduler`).
 - **Multi-Runtime HTTP Portability**: One shared `HttpKernel` across **PHP Built-in Server**, **FrankenPHP (Persistent Worker)**, and **PHP-FPM + Nginx**.
-- **First-Class Persistent Worker Safety**: `ResettableInterface` registry, `ContainerInterface::forgetScopedInstances()`, `Request` cleanup inside `try/finally`, and configurable `FRANKENPHP_MAX_REQUESTS` recycling — eliminating cross-request auth and state leaks.
+- **First-Class Persistent Worker Safety**: `ResettableInterface` registry, `ContainerInterface::forgetScopedInstances()`, `Request` cleanup inside `try/finally`, and configurable `FRANKENPHP_MAX_REQUESTS` recycling.
 - **Hybrid Module System**: Explicit `module.php` manifests, topological dependency resolution with cycle/duplicate detection, compiled production cache (`php artisan optimize`), and external Composer module support (`extra.larapix.modules`).
 - **4 Optional Backend Extensions (All OFF by Default)**: `Queue`, `Scheduler` (console-only), `Redis`, and `Filesystem` — each in a single flat folder with optional vendor packages kept in `composer.json` `suggest`.
 - **Security, Session-Bound JWT, HttpOnly Refresh Sessions & RBAC**: Production exception sanitization, UUIDv7 `X-Request-Id` correlation, defensive security headers, fail-closed trusted proxies & CORS credentials, header-only constant-time `api.key`, route `throttle`, recursive log redaction, AES-256-CBC encryption, session-bound JWT access tokens (`AUTH_STATEFUL_ACCESS_TOKEN=true`), HttpOnly refresh cookies (`AUTH_REFRESH_TRANSPORT=cookie|body|both`), `credentials.refresh_sessions` in-place CAS rotation with 30s reuse grace window & `AUTH_MAX_SESSIONS=2` eviction, expired-Bearer logout, opt-in OTP & Cloudflare Turnstile (OFF by default), and normalized RBAC (`role:` / `permission:` middleware).
-- **Driver-Aware Per-Schema Database**: PostgreSQL default (`pgsql`) organizing tables by logical schema (`system.migrations`, `credentials.*`, `master.*`) on `pgsql`/`sqlsrv`, with automatic unqualified fallback on `sqlite`/`mysql`.
+- **Driver-Aware Per-Schema Database**: PostgreSQL-first with logical schema isolation (`system.migrations`, `credentials.*`, `master.*`), with automatic unqualified fallback on `sqlite` (testing/opt-in) and `mysql`.
 - **Developer CLI, CI & Strict QA**: `symfony/console` CLI (`php artisan`) with 21 commands (including `auth:create-admin` & `auth:prune-tokens`), GitHub Actions CI (`.github/workflows/ci.yml`), Pest 4 (+ Pest Arch), PHPStan Level 8, and Laravel Pint (PER/PSR-12).
 
 ---
@@ -53,12 +53,7 @@ See [docs/architecture.md](docs/architecture.md) and [docs/modules.md](docs/modu
 | **FrankenPHP (Worker)** | Persistent worker pool (configurable `FRANKENPHP_WORKERS=1..N`) | `public/worker.php` | `docker compose --profile frankenphp up --build` (`:8410`) |
 | **PHP-FPM + Nginx** | Traditional FastCGI production | `public/index.php` | `docker compose --profile fpm up --build` (`:8420`) |
 
-**Measured Baseline (PHP 8.3.37 CLI, `php scripts/benchmark.php`)**:
-- Cold bootstrap (`GET /api/v1/health`, uncached): `3.39 ms` p50 (`4.29 ms` mean)
-- Cold bootstrap (`php artisan optimize` — config + modules + routes cached): **`1.73 ms` p50** (`1.49 ms` min)
-- Warm persistent worker loop (`FrankenPhpWorkerRuntime`, 1,000 requests): **7,092 req/s**, `0.13 ms` p50, `+38.1 KB` heap delta (`16 MB` peak)
-
-Full metrics & live Docker measurements: [docs/runtimes.md](docs/runtimes.md).
+Run `php scripts/benchmark.php` for CLI boot/dispatch timings, or `scripts/http-benchmark.lua` with `wrk` to benchmark live HTTP throughput across FrankenPHP Worker and PHP-FPM + Nginx. See [Runtime measurements](docs/runtimes.md).
 
 ---
 
@@ -76,19 +71,15 @@ Full metrics & live Docker measurements: [docs/runtimes.md](docs/runtimes.md).
 > Coming from Laravel? Read [Getting Started & Laravel Cheat Sheet](docs/getting-started.md) — it covers setup and the only differences you need to know.
 
 ```bash
-git clone <repository-url> larapix
-cd larapix
 composer install
-composer setup      # creates .env + runs php artisan key:generate & jwt:secret
-
-# Run database migrations, seed RBAC roles, & provision your first admin
+composer setup
+# Set DB_PASSWORD (or switch to DB_CONNECTION=sqlite) in .env, then:
 php artisan migrate
 php artisan db:seed
-php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
-
-# Start local development server (default port 8400)
-php artisan serve --host=127.0.0.1 --port=8400
+php artisan serve
 ```
+
+`.env.example` defaults to **PostgreSQL** (`DB_CONNECTION=pgsql`, `DB_DATABASE=larapix`) with per-schema isolation (`system`, `credentials`, `master`). Need zero-database local quick-start? Set `DB_CONNECTION=sqlite` (requires `ext-pdo_sqlite`) and run `composer setup` to initialize `database/database.sqlite` automatically.
 
 Verify the running API:
 
@@ -118,7 +109,7 @@ Invalid values fail fast during Lifecycle Stage 2 via `RuntimeConfigValidator`.
 
 ## Docker Deployment
 
-Profiles keep HTTP runtimes mutually exclusive and optional databases out of default runs:
+Development profiles select the runtime and supporting services. Choose one HTTP profile per deployment.
 
 ```bash
 # FrankenPHP (Persistent Worker — tune FRANKENPHP_WORKERS in .env)
@@ -130,6 +121,8 @@ docker compose --profile frankenphp --profile postgres --profile redis up --buil
 # PHP-FPM + Nginx
 docker compose --profile fpm up --build
 ```
+
+Production uses the dedicated Compose override, an explicit release environment file and a TLS ingress. [Production deployment](docs/deployment.md#3-production-workflow)
 
 ---
 
@@ -173,7 +166,7 @@ FILESYSTEM_DRIVER=local
 php artisan extension:list
 ```
 
-Resolving a disabled extension throws `ExtensionNotEnabledException`. Enabling an extension whose optional `suggest` package is missing fails fast with the exact `composer require` command.
+Resolving a disabled extension throws `ExtensionNotEnabledException`. Enabling an extension whose optional `suggest` package is missing reports the missing symbol and its installation requirement during boot.
 
 ---
 
@@ -207,9 +200,7 @@ php artisan test --testsuite=Architecture
 
 ## Project Status
 
-Larapix is implemented and verified as a lean, API-first backend starter:
-- **Static, Security & Test QA**: `composer audit --locked --no-dev` passes with **0 advisories**; `composer qa` passes with **0 PHPStan Level 8 errors across 205 files**, Laravel Pint clean, **87 passed (697 assertions)** on PHP 8.3 hosts without `pdo_sqlite`, and **89 passed (715 assertions, 0 DB skips)** inside the PHP 8.4 Docker image.
-- **Live Docker Verification**: Both `frankenphp` and `php-fpm` images verified with `display_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, and `expose_php=Off`. FrankenPHP (`docker/frankenphp/Caddyfile`) runs persistent worker mode directly via `/app/public/worker.php`, verified live with **`3 / 3 / 2`** boot-ID reuse & graceful recycling at `FRANKENPHP_MAX_REQUESTS=3` (see [docs/runtimes.md](docs/runtimes.md)).
+Active API-first starter validated with PHPStan Level 8, Pest (+ Pest Arch), PostgreSQL per-schema migrations, and multi-runtime Docker builds (FrankenPHP Worker and PHP-FPM + Nginx).
 
 ## License
 

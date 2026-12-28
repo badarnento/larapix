@@ -25,5 +25,6 @@ $runtimeFactory = require dirname(__DIR__) . '/bootstrap/runtime.php';
 $exitCode = $runtimeFactory('frankenphp')->run();
 
 if ($exitCode !== 0) {
+    error_log('Larapix worker exited after failed request cleanup (exit ' . $exitCode . ').');
     exit($exitCode);
 }

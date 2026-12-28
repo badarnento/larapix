@@ -6,13 +6,13 @@ use Larapix\Core\Application\ConfigRepository;
 use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Database\SchemaResolver;
 
-it('qualifies tables per logical schema on pgsql and sqlsrv and falls back cleanly on sqlite and mysql', function (): void {
+it('qualifies tables per logical schema on pgsql and falls back cleanly on sqlite and mysql', function (): void {
     $config = new ConfigRepository([
         'database' => [
             'default' => 'pgsql',
             'schemas' => [
                 'enabled' => true,
-                'drivers' => ['pgsql', 'sqlsrv'],
+                'drivers' => ['pgsql'],
                 'definitions' => [
                     'system' => 'system',
                     'credentials' => 'credentials',
@@ -21,7 +21,6 @@ it('qualifies tables per logical schema on pgsql and sqlsrv and falls back clean
             ],
             'connections' => [
                 'pgsql' => ['driver' => 'pgsql'],
-                'sqlsrv' => ['driver' => 'sqlsrv'],
                 'sqlite' => ['driver' => 'sqlite'],
                 'mysql' => ['driver' => 'mysql'],
             ],
@@ -36,10 +35,6 @@ it('qualifies tables per logical schema on pgsql and sqlsrv and falls back clean
         ->and($resolver->table(SchemaResolver::MASTER, 'products'))->toBe('master.products')
         ->and($resolver->table(SchemaResolver::SYSTEM, 'migrations'))->toBe('system.migrations')
         ->and($resolver->searchPath())->toBe('system,credentials,master,public');
-
-    // SQL Server
-    expect($resolver->supportsSchemas('sqlsrv'))->toBeTrue()
-        ->and($resolver->table(SchemaResolver::CREDENTIALS, 'roles', 'sqlsrv'))->toBe('credentials.roles');
 
     // SQLite & MySQL fall back to unqualified table names
     expect($resolver->supportsSchemas('sqlite'))->toBeFalse()

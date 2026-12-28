@@ -9,35 +9,35 @@ This guide gets a local Larapix backend running in minutes and summarizes every 
 - **PHP 8.3+** (verified on PHP `8.3.37` and PHP `8.4` Docker images)
 - **Composer 2**
 - Required PHP extensions: `ctype`, `fileinfo`, `json`, `mbstring`, `openssl`, `pdo`, `tokenizer`, `xml`
-- Database PDO driver: `pdo_pgsql` (default PostgreSQL), or `pdo_sqlite` / `pdo_mysql` / `pdo_sqlsrv`
-- Optional: **Docker** & **Docker Compose** (for PostgreSQL, Redis, FrankenPHP, or PHP-FPM + Nginx)
+- Database PDO driver: `pdo_pgsql` for PostgreSQL (default); optional `pdo_sqlite` for opt-in local SQLite or direct SQLite PDO tests, or `pdo_mysql` for MySQL.
+- Optional: **Docker** & **Docker Compose** (for PostgreSQL, Redis, FrankenPHP Worker, or PHP-FPM + Nginx)
 
 ---
 
 ## 2. Installation & Quick Start
 
 ```bash
-# 1. Clone and install dependencies
-git clone <repository-url> larapix
-cd larapix
 composer install
-
-# 2. Create .env and generate APP_KEY + JWT_SECRET
 composer setup
-
-# 3. Start PostgreSQL (or set DB_CONNECTION=sqlite in .env for local SQLite)
-docker compose --profile postgres up -d
-
-# 4. Run database migrations & seed starter RBAC roles/permissions
+# Update DB_HOST / DB_USERNAME / DB_PASSWORD in .env for your PostgreSQL instance, then:
 php artisan migrate
 php artisan db:seed
-
-# 5. Explicitly provision your first administrator account
-php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
-
-# 6. Start local development server
-php artisan serve --host=127.0.0.1 --port=8400
+php artisan serve
 ```
+
+`.env.example` defaults to **PostgreSQL** (`DB_CONNECTION=pgsql`, `DB_DATABASE=larapix`) with per-schema isolation (`system`, `credentials`, `master`). `composer setup` preserves existing keys, initializes `storage/*`, and generates `APP_KEY` and `JWT_SECRET`.
+
+> **Opt-in SQLite local quick-start (requires `ext-pdo_sqlite`)**: set `DB_CONNECTION=sqlite` and `DB_DATABASE=database/database.sqlite` in `.env` (or pass them via env vars before running `composer setup`) to initialize a local file-backed SQLite database automatically.
+
+For Docker development, run `composer setup` after installing dependencies, then start FrankenPHP Worker and PostgreSQL together:
+
+```bash
+docker compose --profile frankenphp --profile postgres up -d --build --wait
+docker compose exec frankenphp php artisan migrate
+docker compose exec frankenphp php artisan db:seed
+```
+
+The Docker API listens on loopback port 8410. The following checks target the local PHP server on port 8400.
 
 Verify the running API:
 
@@ -76,8 +76,9 @@ curl -i -c cookies.txt -X POST http://127.0.0.1:8400/api/v1/auth/login \
 curl -s http://127.0.0.1:8400/api/v1/auth/me \
   -H "Authorization: Bearer <ACCESS_TOKEN>"
 
-# Silent refresh using the HttpOnly cookie
-curl -i -b cookies.txt -c cookies.txt -X POST http://127.0.0.1:8400/api/v1/auth/refresh
+# Silent refresh using the HttpOnly cookie (Origin must match APP_URL or a trusted CORS origin)
+curl -i -b cookies.txt -c cookies.txt -X POST http://127.0.0.1:8400/api/v1/auth/refresh \
+  -H "Origin: http://127.0.0.1:8400"
 ```
 
 ---

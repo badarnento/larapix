@@ -18,9 +18,9 @@ Larapix ships a single multi-stage [docker/Dockerfile](../docker/Dockerfile) and
 
 ---
 
-## 2. Docker Compose Profiles
+## 2. Development workflow
 
-HTTP runtime profiles are mutually exclusive; infrastructure profiles (`postgres`, `redis`) are opt-in:
+Choose one HTTP runtime profile per deployment; infrastructure profiles (`postgres`, `redis`) are opt-in:
 
 ```bash
 # FrankenPHP (Persistent Worker — tune FRANKENPHP_WORKERS=1..N) + PostgreSQL
@@ -51,7 +51,7 @@ docker compose exec frankenphp php artisan db:seed
 docker compose exec frankenphp php artisan auth:create-admin --email=admin@example.com --password=ChangeMeNow123!
 ```
 
-> **Host vs. Container Database Host**: Local PHP (`php artisan serve`) uses `DB_HOST=127.0.0.1`, while [docker-compose.yml](../docker-compose.yml) uses `DOCKER_DB_HOST=postgres` (and `DOCKER_REDIS_HOST=redis`) so a local `.env` never breaks container-to-container networking. All runtime feature flags (`FEATURE_*`, `HEALTH_CHECK_DB`, `RATE_LIMIT_*`, `CORS_*`) are forwarded consistently to `frankenphp` and `php-fpm`.
+> **Host vs. Container Database Host**: Local PHP (`php artisan serve`) uses `DB_HOST=127.0.0.1`, while [docker-compose.yml](../docker-compose.yml) uses `DOCKER_DB_HOST=postgres` (and `DOCKER_REDIS_HOST=redis`) so a local `.env` never breaks container-to-container networking. Both local `.env.example` and Compose default to `pgsql` (`larapix`). Set `DOCKER_DB_CONNECTION` and `DOCKER_DB_DATABASE` to override container driver and database name independently of your local `.env` database settings. `DOCKER_APP_URL` overrides the runtime-specific loopback API URL in development. All runtime feature flags (`FEATURE_*`, `HEALTH_CHECK_DB`, `RATE_LIMIT_*`, `CORS_*`) are forwarded consistently to `frankenphp` and `php-fpm`.
 
 ---
 
@@ -59,7 +59,21 @@ docker compose exec frankenphp php artisan auth:create-admin --email=admin@examp
 >
 > **Redis Extension Note**: The `redis` Compose profile starts a Redis server container. Enabling `FEATURE_REDIS=true` additionally requires compiling or installing `ext-redis` (`phpredis`) in the application image.
 
-## 3. OPcache & Preloading
+## 3. Production Workflow
+
+Use Docker Compose with support for `!reset` and a separate release environment file outside the source tree. Inject a 32-byte base64 APP_KEY with the `base64:` prefix, a strong JWT_SECRET of at least 32 characters, a unique DB_PASSWORD, and APP_URL set to the external HTTPS origin. Supply a unique REDIS_PASSWORD when enabling the Redis service. Use deployment-owned secret storage or a mode-0600 env file. Docker operators can inspect environment variables. Keep rendered Compose output and compiled config caches private.
+
+```bash
+docker compose --env-file "$RELEASE_ENV" -f docker-compose.yml -f docker-compose.production.yml --profile frankenphp --profile postgres up -d --build --wait
+```
+
+Use the same files, profiles and environment for subsequent `exec frankenphp php artisan migrate` and `exec frankenphp php artisan db:seed`. Select `--profile fpm` for Nginx and FPM or add `--profile redis` for Redis. A fresh database needs migrations before authenticated traffic. A password change on an existing PostgreSQL volume also requires rotating the database role credential.
+
+The override selects the `larapix-production` project, forces production mode, disables debug, and defaults `CORS_ALLOWED_ORIGINS` to empty (fail-closed, never inheriting the development `*` wildcard). Compose rejects missing application, JWT, URL or database settings. Redis refuses startup without its password. Only PHP and the data services join the internal data network. PostgreSQL and Redis have no host mappings. The development file publishes PostgreSQL to loopback and uses local-only credentials. Neither workflow publishes Redis. PHP and Nginx run as non-root users. Terminate public TLS at the ingress and route to the loopback HTTP port, or attach your ingress to the web network.
+
+PostgreSQL and Redis have service health checks. Nginx waits for FPM. PHP connects to the data services lazily. Route production traffic using `/api/v1/health/ready` with the database check enabled. The built-in container health checks measure liveness.
+
+## 4. OPcache & Preloading
 
 [docker/php-fpm/opcache.ini](../docker/php-fpm/opcache.ini) configures production OPcache for PHP 8.4:
 - `opcache.validate_timestamps=0` (zero filesystem stat overhead per request)
@@ -68,7 +82,7 @@ docker compose exec frankenphp php artisan auth:create-admin --email=admin@examp
 
 ---
 
-## 4. Production Readiness Checklist
+## 5. Production Readiness Checklist
 
 - [ ] Set `APP_ENV=production` and `APP_DEBUG=false` (never expose stack traces or SQL messages).
 - [ ] Inject strong runtime secrets via secret manager / env vars (`APP_KEY` 32-byte base64, `JWT_SECRET` ≥ 32 chars) — never bake `.env` into Docker images.

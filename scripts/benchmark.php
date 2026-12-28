@@ -34,7 +34,7 @@ function summarize(array $samplesMs): array
     ];
 }
 
-// 1. Cold bootstrap + GET /api/v1/health (uncached)
+// Fresh Application instances in one CLI process. Only the first sample pays initial class loading.
 $coldSamples = [];
 
 for ($i = 0; $i < $coldIterations; $i++) {
@@ -56,6 +56,7 @@ for ($i = 0; $i < $coldIterations; $i++) {
     $coldSamples[] = (hrtime(true) - $start) / 1_000_000;
 }
 
+$firstSample = array_shift($coldSamples);
 $coldStats = summarize($coldSamples);
 
 // 2. Warm persistent worker loop (FrankenPhpWorkerRuntime) over 1,000 sequential requests
@@ -110,8 +111,14 @@ $throughputRps = round($workerIterations / max(0.0001, $workerTotalSeconds), 1);
 $report = [
     'php_version' => PHP_VERSION,
     'os' => PHP_OS_FAMILY,
-    'cold_boot_uncached' => [
-        'iterations' => $coldIterations,
+    'cache_files_present' => [
+        'config' => is_file($workerApp->cachePath('config.php')),
+        'modules' => is_file($workerApp->moduleCachePath()),
+        'routes' => is_file($workerApp->cachePath('routes.php')),
+    ],
+    'first_app_and_health_ms' => round($firstSample, 3),
+    'repeated_app_boot_and_health' => [
+        'iterations' => count($coldSamples),
         ...$coldStats,
     ],
     'warm_worker_loop' => [

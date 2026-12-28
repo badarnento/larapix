@@ -176,7 +176,7 @@ final class AuthController
             requestId: $this->context->requestId(),
         );
 
-        if ($this->cookies->usesCookie()) {
+        if ($this->cookies->usesCookie() && $httpRequest->cookies->has($this->cookies->cookieName())) {
             $response->headers->setCookie($this->cookies->makeExpiredCookie());
         }
 

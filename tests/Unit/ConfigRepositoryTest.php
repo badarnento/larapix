@@ -80,3 +80,21 @@ it('validates runtime configuration strictly', function (): void {
     expect(static fn() => $validator->validate($invalidWorkers))
         ->toThrow(ConfigurationException::class, 'Invalid FrankenPHP worker count');
 });
+
+it('preserves deployment variables available only through getenv when loading dotenv', function (): void {
+    $dir = sys_get_temp_dir() . '/larapix-env-' . bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir . '/.env', "LARAPIX_TEST_SOURCE=file\nLARAPIX_TEST_ONLY_FILE=local\n");
+    putenv('LARAPIX_TEST_SOURCE=process');
+    try {
+        (new Larapix\Core\Application\EnvLoader())->load($dir);
+        expect(Larapix\Core\Application\Env::string('LARAPIX_TEST_SOURCE'))->toBe('process')
+            ->and(Larapix\Core\Application\Env::string('LARAPIX_TEST_ONLY_FILE'))->toBe('local')
+            ->and(getenv('LARAPIX_TEST_ONLY_FILE'))->toBeFalse();
+    } finally {
+        putenv('LARAPIX_TEST_SOURCE');
+        unset($_ENV['LARAPIX_TEST_SOURCE'], $_SERVER['LARAPIX_TEST_SOURCE'], $_ENV['LARAPIX_TEST_ONLY_FILE'], $_SERVER['LARAPIX_TEST_ONLY_FILE']);
+        unlink($dir . '/.env');
+        rmdir($dir);
+    }
+});

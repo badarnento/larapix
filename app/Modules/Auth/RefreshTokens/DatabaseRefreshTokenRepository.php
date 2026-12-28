@@ -9,7 +9,7 @@ use Larapix\Core\Database\SchemaResolver;
 use stdClass;
 
 /**
- * Driver-aware persistence for DB-backed refresh sessions (`credentials.refresh_sessions` on pgsql/sqlsrv).
+ * Driver-aware persistence for DB-backed refresh sessions (`credentials.refresh_sessions` on pgsql).
  * One row per device session, rotated in-place with Compare-and-Swap and zero-Redis reuse grace tracking.
  */
 final class DatabaseRefreshTokenRepository implements RefreshTokenRepositoryInterface

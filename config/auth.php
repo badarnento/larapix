@@ -5,10 +5,7 @@ declare(strict_types=1);
 use Larapix\Core\Application\Env;
 
 $appEnv = Env::string('APP_ENV', 'production');
-$cookieSecureRaw = Env::nullableString('AUTH_REFRESH_COOKIE_SECURE');
-$cookieSecure = $cookieSecureRaw !== null
-    ? in_array(strtolower(trim($cookieSecureRaw)), ['1', 'true', 'yes', 'on'], true)
-    : $appEnv === 'production';
+$cookieSecure = $appEnv === 'production' || Env::bool('AUTH_REFRESH_COOKIE_SECURE', false);
 
 return [
     'default_guard' => Env::string('AUTH_GUARD', 'jwt'),

@@ -67,15 +67,15 @@ composer test      # vendor/bin/pest
 | **Integration** | `tests/Integration/` | Router & `FormRequest`, CLI commands & generators, database migrations/query counts/worker rollback, 4 backend extensions, module lifecycle |
 | **Feature** | `tests/Feature/` | HTTP kernel, health/readiness probes, User CRUD & pagination, JWT + Refresh rotation/reuse detection, RBAC, change-password, CORS, trusted proxies, rate limiting |
 | **Architecture** | `tests/Architecture/` | Pest Arch rules enforcing strict types, core independence, thin HTTP layers, cross-module isolation, and extension driver boundaries |
-| **Runtime** | `tests/Runtime/` | Multi-runtime equivalence across Built-in, FrankenPHP Classic, FrankenPHP Worker, and PHP-FPM, plus worker recycling, scoped reset, and `public/worker.php` exit code propagation |
+| **Runtime** | `tests/Runtime/` | Multi-runtime equivalence across Built-in, FrankenPHP Worker, and PHP-FPM, plus worker recycling, scoped reset, and `public/worker.php` exit code propagation |
 
-> **SQLite Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`). Hosts without `ext-pdo_sqlite` automatically skip the 3 direct SQLite PDO integration tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. Running Pest inside PHP 8.4 with `pdo_sqlite` executes 100% of tests with 0 skips.
+> **SQLite Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`). Hosts without `ext-pdo_sqlite` automatically skip the 3 direct SQLite PDO integration tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. The Redis integration test also requires `ext-redis`.
 
 ---
 
 ## 4. Continuous Integration (`.github/workflows/ci.yml`)
 
 Every push and pull request runs 3 GitHub Actions jobs:
-1. **`qa`**: PHP `8.3` & `8.4` matrix (`pdo_sqlite`, `pdo_pgsql`) executing `composer qa`.
-2. **`postgres-migrations`**: Live `postgres:17-alpine` service executing `migrate`, `migrate:status`, `db:seed`, `auth:prune-tokens --days=0`, and `migrate:rollback`.
-3. **`docker-build`**: Validates all 5 Compose profiles and builds all 3 `docker/Dockerfile` targets (`frankenphp`, `php-fpm`, `nginx`).
+1. **`qa`**: PHP `8.3` & `8.4` matrix (`pdo_sqlite`, `pdo_pgsql`) executing `composer qa` and verifying the opt-in SQLite setup workflow (`composer setup`, `migrate`, `db:seed`).
+2. **`postgres-migrations`**: Live `postgres:17-alpine` service executing `migrate`, `migrate:status`, `db:seed`, `auth:create-admin`, `auth:prune-tokens --days=0`, and `migrate:rollback` (verifying external tables survive rollback).
+3. **`docker-build`**: Validates development and production Compose settings across the four profiles (including fail-closed `CORS_ALLOWED_ORIGINS` and required secrets), builds all 3 `docker/Dockerfile` targets (`frankenphp`, `php-fpm`, `nginx`), and runs a FrankenPHP Worker + PostgreSQL readiness smoke test verifying `/app/public/worker.php` startup and zero container restarts.

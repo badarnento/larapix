@@ -14,7 +14,7 @@ Larapix is an independent, lightweight, API-first backend application starter bu
 | **DI & Events** | `illuminate/container`, `illuminate/events`, `illuminate/contracts` | Dependency injection, scoped bindings, application events |
 | **HTTP & Routing** | `illuminate/http`, `illuminate/routing`, `illuminate/pipeline`, `illuminate/validation`, `illuminate/translation` | Request/response, compiled route matching, middleware, `FormRequest` validation |
 | **Database** | `illuminate/database`, `illuminate/filesystem` | Lazy Eloquent ORM, Query Builder, native `Migrator`, driver-aware PostgreSQL schemas |
-| **Caching & Security** | `illuminate/cache`, `illuminate/hashing`, `illuminate/encryption`, `firebase/php-jwt` | File/Array cache, cache-backed rate limiting, Bcrypt, AES-256-CBC, stateless JWT |
+| **Caching & Security** | `illuminate/cache`, `illuminate/hashing`, `illuminate/encryption`, `firebase/php-jwt` | File/Array cache, cache-backed rate limiting, Bcrypt, AES-256-CBC, session-bound JWT & refresh sessions |
 | **Logging & Config** | `monolog/monolog`, `illuminate/config`, `vlucas/phpdotenv` | Structured daily/stderr logging, sensitive key redaction, `.env` loading |
 | **CLI** | `symfony/console` | Root `artisan` (`php artisan`, 21 commands) |
 | **Quality Assurance** | `pestphp/pest` (+ Pest Arch), `phpstan/phpstan` (Level 8), `laravel/pint` | Unit, Integration, Feature, Architecture, and Runtime tests + static analysis + PER/PSR-12 |
@@ -62,7 +62,7 @@ larapix/
 ├── config/                       # app, auth, cache, database, features, http, logging, modules, runtime
 ├── core/                         # Unified platform root (Larapix\Core\*)
 │   ├── Application/              # Application, Lifecycle, Container, Config, Env, Events, Uuid
-│   ├── Console/                  # ConsoleKernel + Commands/ (19 built-in commands)
+│   ├── Console/                  # ConsoleKernel + Commands/ (19 built-in + 2 Auth commands in routes/console.php)
 │   ├── Contracts/                # Stable platform interfaces
 │   ├── Database/                 # Lazy DatabaseManager, SchemaResolver, UsesSchema, Migration, Runners
 │   ├── Extension/                # ExtensionManager, AbstractExtension, ExtensionContext, exceptions
@@ -74,7 +74,7 @@ larapix/
 │   ├── migrations/               # Driver-aware per-schema migrations
 │   └── seeders/                  # Idempotent RBAC & admin seeder
 ├── docker/                       # Unified multi-target Dockerfile + frankenphp/, nginx/, php-fpm/ (+ preload.php)
-├── docs/                         # Flat documentation guides (8 Markdown files, 0 subfolders)
+├── docs/                         # Architecture, runtime, security, deployment, and developer guides
 ├── extensions/                   # 4 flat OFF-by-default backend extensions (no nested Contracts/)
 │   ├── Filesystem/
 │   ├── Queue/
@@ -82,7 +82,7 @@ larapix/
 │   └── Scheduler/
 ├── public/                       # Web document root ONLY (index.php, worker.php)
 ├── routes/                       # api.php, console.php
-├── scripts/                      # benchmark.php
+├── scripts/                      # setup.php, benchmark.php, http-benchmark.lua
 ├── storage/                      # cache/, framework/, logs/
 └── tests/                        # 6 flat suites: Architecture/, Feature/, Fixtures/, Integration/, Runtime/, Unit/
 ```
@@ -156,3 +156,14 @@ Run `php artisan cache:clear` to remove all compiled caches and file-cache artif
 6. **Cross-Module Isolation**: `App\Modules\Auth` never imports `App\Modules\User\UserModel` or `App\Modules\User\EloquentUserRepository` — it depends strictly on `UserCredentialsProviderInterface`.
 7. **Extension Driver Isolation**: `App\Modules` never imports concrete extension drivers (`LocalStorageDriver`, `InMemoryQueueDriver`, `SyncQueueDriver`, `PhpRedisClient`).
 8. **Runtime Isolation**: `Larapix\Core\Runtime` never imports `App\Modules\*` or `Larapix\Extensions\*`.
+
+
+---
+
+## 7. State Lifetime
+
+The application, configuration, route definitions and singleton bindings live for the worker boot. RequestContext is a shared object whose identity, request ID and attributes are reinitialized and reset for every request. Scoped instances, matched route parameters, the controller and request bindings are released at termination. DB connections are reused and Larapix rolls back transactions opened through Illuminate on each resolved connection.
+
+Eloquent maintains the resolver installed by Capsule and model boot caches in static properties. Symfony's trusted proxy list is process state set from configuration on each request, including the empty-list case. PHP timezone and environment configuration also apply across requests. Run one application configuration per worker and recycle on deployment. Custom code must avoid storing user or tenant data in static properties, config, connection session settings or long-lived singletons.
+
+Dotenv reads process-only environment values when checking precedence and writes file values only to the PHP environment arrays. Firebase JWT operations temporarily change library clock/leeway settings and restore them in `finally`. These contracts assume sequential requests within a worker.

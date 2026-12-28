@@ -83,12 +83,16 @@ final class PhpRedisClient implements RedisClientInterface
             throw new RuntimeException(sprintf('Unable to connect to Redis at %s:%d.', $this->host, $this->port));
         }
 
-        if ($this->password !== null && $this->password !== '') {
-            $redis->auth($this->password);
+        if ($this->password !== null && $this->password !== '' && ! $redis->auth($this->password)) {
+            $redis->close();
+
+            throw new RuntimeException(sprintf('Redis authentication failed at %s:%d.', $this->host, $this->port));
         }
 
-        if ($this->database > 0) {
-            $redis->select($this->database);
+        if ($this->database > 0 && ! $redis->select($this->database)) {
+            $redis->close();
+
+            throw new RuntimeException(sprintf('Unable to select Redis database %d at %s:%d.', $this->database, $this->host, $this->port));
         }
 
         $this->client = $redis;

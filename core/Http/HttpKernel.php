@@ -6,6 +6,7 @@ namespace Larapix\Core\Http;
 
 use Closure;
 use Illuminate\Http\Request as IlluminateRequest;
+use Illuminate\Routing\Route;
 use Larapix\Core\Application\ContainerAdapter;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,10 +14,9 @@ use Throwable;
 
 /**
  * Shared HTTP Kernel used identically across PHP Built-in Server,
- * FrankenPHP Classic, FrankenPHP Worker, and PHP-FPM + Nginx.
+ * FrankenPHP Worker, and PHP-FPM + Nginx.
  *
- * Pre-compiles the global middleware stack once per kernel lifecycle so
- * persistent worker requests incur zero Pipeline/container rebuild overhead.
+ * Caches the global middleware chain and resolves each binding during dispatch.
  */
 final class HttpKernel
 {
@@ -70,6 +70,7 @@ final class HttpKernel
         } finally {
             $this->router->resetRequestState();
             $this->container->forgetScopedInstances();
+            $this->container->forgetInstance(Route::class);
             $this->container->forgetInstance(Request::class);
             $this->container->forgetInstance(IlluminateRequest::class);
         }
@@ -119,16 +120,15 @@ final class HttpKernel
         };
 
         foreach (array_reverse($this->globalMiddleware) as $middlewareClass) {
-            $middleware = $this->container->make($middlewareClass);
-            $callable = [$middleware, 'handle'];
-
-            if (! is_callable($callable)) {
-                throw new RuntimeException(sprintf('Middleware "%s" must implement a callable handle() method.', $middlewareClass));
-            }
-
             $previous = $next;
 
-            $next = static function (Request $passable) use ($callable, $previous): Response {
+            $next = function (Request $passable) use ($middlewareClass, $previous): Response {
+                $callable = [$this->container->make($middlewareClass), 'handle'];
+
+                if (! is_callable($callable)) {
+                    throw new RuntimeException(sprintf('Middleware "%s" must implement a callable handle() method.', $middlewareClass));
+                }
+
                 /** @var Response $response */
                 $response = $callable($passable, $previous);
 

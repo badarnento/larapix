@@ -11,8 +11,10 @@ Larapix ships with **3 core API starter modules** registered in [bootstrap/modul
 | Module | Directory | Responsibility |
 | --- | --- | --- |
 | **`Health`** | `app/Modules/Health/` | 3-file liveness (`GET /api/v1/health`, DB-free) and readiness (`GET /api/v1/health/ready`, optional `HEALTH_CHECK_DB=true` `SELECT 1` probe). |
-| **`Auth`** | `app/Modules/Auth/` | Stateless JWT access tokens (`15m`), opaque SHA-256 refresh tokens with atomic rotation & family reuse detection, RBAC (`roles`, `permissions`, `role:`, `permission:`), `change-password`, `logout`, `logout-all`, and `auth:prune-tokens`. |
+| **`Auth`** | `app/Modules/Auth/` | Session-bound JWT access tokens (`15m`, `AUTH_STATEFUL_ACCESS_TOKEN=true`), `credentials.refresh_sessions` in-place CAS rotation with 30s reuse grace & `AUTH_MAX_SESSIONS=2` eviction, HttpOnly refresh cookie (`larapix_rt`) + Origin guard, opt-in OTP & Turnstile (OFF by default), RBAC (`roles`, `permissions`, `role:`, `permission:`), `change-password`, `logout`, `logout-all`, `auth:create-admin`, and `auth:prune-tokens`. |
 | **`User`** | `app/Modules/User/` | Paginated User CRUD protected by RBAC (`users.read`, `users.write`, `users.delete`), single-lookup race-safe `update()`, default least-privilege `user` role assignment, and `UserCredentialsProviderInterface` implementation for `Auth`. |
+
+**Full API starter** is the default explicit list in `bootstrap/modules.php`. **Minimal API** keeps just the Health manifest in that list. Keep automatic directory and Composer discovery off for an explicit list. Restore the Auth and User entries together to enable the full starter. Rebuild compiled caches and restart persistent workers after editing manifests. Minimal apps can skip the starter RBAC seeder and Auth commands.
 
 ---
 
@@ -86,13 +88,13 @@ return [
 ];
 ```
 
-`dependencies` accepts core capabilities (`core`, `http`, `database`, `cache`, `logging`), other module names, or enabled extension names (`queue`, `redis`, `filesystem`, `scheduler`). Circular, missing, or disabled dependencies fail fast at Stage 8 (`DependencyValidation`).
+`dependencies` accepts core capabilities (`core`, `http`, `database`, `cache`, `logging`), other module names, or **active** extension names for the target runtime (`queue`, `redis`, `filesystem`, `scheduler`). Circular, missing, disabled, or runtime-incompatible dependencies fail fast at Stage 8 (`DependencyValidation`).
 
 ---
 
 ## 3. Driver-Aware Per-Schema Database Architecture
 
-Larapix defaults to **PostgreSQL (`pgsql`)** with logical schema isolation managed by `Larapix\Core\Database\SchemaResolver`:
+Larapix defaults to **PostgreSQL** with logical schema isolation managed by `Larapix\Core\Database\SchemaResolver`:
 
 | Logical Schema | Default Physical Schema | Purpose |
 | --- | --- | --- |
@@ -100,8 +102,16 @@ Larapix defaults to **PostgreSQL (`pgsql`)** with logical schema isolation manag
 | `SchemaResolver::CREDENTIALS` | `credentials` | Identity, RBAC & sessions (`users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `refresh_sessions`, `auth_otps`) |
 | `SchemaResolver::MASTER` | `master` | Business & master data tables for your application modules |
 
-### Multi-Driver Portability
-- On **PostgreSQL (`pgsql`)** and **SQL Server (`sqlsrv`)** (when `DB_SCHEMAS_ENABLED=true`):
+### Database support matrix
+
+| Driver | Status | Scope |
+| --- | --- | --- |
+| **PostgreSQL (`pgsql`)** | **Primary (default & CI-verified)** | Qualified schemas (`system`, `credentials`, `master`), migrations, RBAC seed, admin provisioning, session queries, rollback preserving external tables, and Docker Compose worker smoke tests. |
+| **SQLite (`sqlite`)** | **Testing & opt-in local (CI-verified)** | `:memory:` Pest suite, opt-in local file setup (`composer setup`), unqualified tables, foreign keys, CRUD, transaction rollback, and migration rollback. |
+| **MySQL (`mysql`)** | **Compatible (unqualified tables)** | Supported via `illuminate/database` with automatic unqualified table fallback; add a dedicated MySQL CI service before promoting MySQL workloads to production. |
+
+### Driver-specific naming
+- On **PostgreSQL (`pgsql`)** (when `DB_SCHEMAS_ENABLED=true`):
   - `$database->table(SchemaResolver::MASTER, 'products')` resolves to `master.products`.
   - `MigrationRunner` automatically ensures schema `system` exists before creating `system.migrations`.
   - PostgreSQL `search_path` automatically includes all configured schemas + `public`.
@@ -109,7 +119,7 @@ Larapix defaults to **PostgreSQL (`pgsql`)** with logical schema isolation manag
   - Automatically resolves to unqualified table names (`products`, `users`, `migrations`) with zero code changes, keeping local SQLite testing effortless.
 
 ### Using Schemas in Eloquent Models
-Use the `UsesSchema` trait so the same Model works identically across PostgreSQL, SQL Server, SQLite, and MySQL:
+Use the `UsesSchema` trait to derive the table name for the configured driver:
 
 ```php
 <?php

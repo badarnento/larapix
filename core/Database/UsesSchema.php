@@ -6,7 +6,7 @@ namespace Larapix\Core\Database;
 
 /**
  * Qualifies an Eloquent model's table with its logical schema on schema-capable
- * drivers (`pgsql`, `sqlsrv`) while remaining unqualified on `sqlite` / `mysql`.
+ * drivers (`pgsql`) while remaining unqualified on `sqlite` / `mysql`.
  */
 trait UsesSchema
 {

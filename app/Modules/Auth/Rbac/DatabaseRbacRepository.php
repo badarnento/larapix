@@ -10,7 +10,7 @@ use Larapix\Core\Database\DatabaseManager;
 use Larapix\Core\Database\SchemaResolver;
 
 /**
- * Driver-aware RBAC persistence (`credentials.{roles,permissions,role_permissions,user_roles}` on pgsql/sqlsrv).
+ * Driver-aware RBAC persistence (`credentials.{roles,permissions,role_permissions,user_roles}` on pgsql).
  */
 final class DatabaseRbacRepository implements RbacRepositoryInterface
 {

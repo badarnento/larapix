@@ -65,6 +65,7 @@ function bootAuthUserHttpApp(array $authConfigOverrides = []): Application
 
 /**
  * @param  array<string, mixed>  $payload
+ * @param  array<string, string>  $originHeaders
  * @param  array<string, string>  $cookies
  * @return array{
  *     status: int,
@@ -81,8 +82,9 @@ function sendJson(
     array $payload = [],
     ?string $bearer = null,
     array $cookies = [],
+    array $originHeaders = ['HTTP_ORIGIN' => 'http://127.0.0.1:8400'],
 ): array {
-    $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
+    $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$originHeaders];
 
     if ($bearer !== null) {
         $server['HTTP_AUTHORIZATION'] = 'Bearer ' . $bearer;
@@ -418,6 +420,16 @@ it('rotates refresh cookies in-place, enforces 30s reuse grace window, evicts ol
         expiresAt: time() + 3600,
     );
 
+    $expiredRefresh = bin2hex(random_bytes(32));
+    $app->container()->make(RefreshTokenRepositoryInterface::class)->create(
+        $aliceId,
+        \Larapix\Core\Application\Uuid::generate(),
+        hash('sha256', $expiredRefresh),
+        hash('sha256', 'expired-session'),
+        time() - 60,
+    );
+    expect(sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: ['larapix_rt' => $expiredRefresh])['status'])->toBe(401);
+
     $expiredLogout = sendJson($kernel, 'POST', '/api/v1/auth/logout', [], $expiredBearer);
     expect($expiredLogout['status'])->toBe(200)
         ->and($expiredLogout['body']['data']['revoked'])->toBeTrue();
@@ -485,7 +497,7 @@ it('supports configurable body and both refresh transport modes cleanly', functi
 
     $refreshed = sendJson($bodyKernel, 'POST', '/api/v1/auth/refresh', [
         'refresh_token' => $login['body']['data']['refresh_token'],
-    ]);
+    ], originHeaders: []);
     expect($refreshed['status'])->toBe(200)
         ->and($refreshed['body']['data']['refresh_token'])->not->toBe($login['body']['data']['refresh_token'])
         ->and($refreshed['cookies'])->toBe([]);
@@ -710,4 +722,75 @@ it('fails closed when JWT_SECRET is missing or shorter than 32 characters', func
 
     expect(static fn() => $service->issue(new AuthIdentity(1, 'a@b.c', 'A')))
         ->toThrow(ConfigurationException::class, 'at least 32 characters');
+});
+
+it('requires a trusted origin before changing a cookie session', function (string $sameSite): void {
+    $app = bootAuthUserHttpApp(['refresh_token.cookie.secure' => true, 'refresh_token.cookie.same_site' => $sameSite]);
+    $app->config()->set('app.url', 'https://api.example.test');
+    $app->config()->set('http.cors.allowed_origins', 'https://spa.example.test');
+    $app->config()->set('http.cors.supports_credentials', true);
+    provisionTestAdmin($app);
+    $kernel = $app->container()->make(HttpKernel::class);
+    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!']);
+    $cookie = $login['cookies']['larapix_rt'];
+    expect($cookie->isSecure())->toBeTrue()->and($cookie->isHttpOnly())->toBeTrue()->and($cookie->getSameSite())->toBe($sameSite);
+    $jar = ['larapix_rt' => $cookie->getValue()];
+    foreach (['refresh', 'logout'] as $action) {
+        foreach ([[], ['HTTP_ORIGIN' => 'null'], ['HTTP_ORIGIN' => 'https://unknown.example.test', 'HTTP_REFERER' => 'https://api.example.test/']] as $headers) {
+            $denied = sendJson($kernel, 'POST', '/api/v1/auth/' . $action, cookies: $jar, originHeaders: $headers);
+            expect($denied['status'])->toBe(403)->and($denied['cookies'])->toBe([]);
+        }
+    }
+    $rotated = sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: $jar, originHeaders: ['HTTP_ORIGIN' => 'https://spa.example.test']);
+    expect($rotated['status'])->toBe(200)
+        ->and($rotated['response']->headers->get('Access-Control-Allow-Credentials'))->toBe('true')
+        ->and($rotated['response']->headers->get('Access-Control-Allow-Origin'))->toBe('https://spa.example.test');
+    $jar = ['larapix_rt' => $rotated['cookies']['larapix_rt']->getValue()];
+    $logout = sendJson($kernel, 'POST', '/api/v1/auth/logout', cookies: $jar, originHeaders: ['HTTP_REFERER' => 'https://api.example.test/account']);
+    expect($logout['body']['data']['revoked'])->toBeTrue();
+})->with(['lax', 'none']);
+
+it('normalizes Origin and CORS allowlist casing while still rejecting malformed origins and wildcards', function (): void {
+    $app = bootAuthUserHttpApp(['refresh_token.cookie.secure' => true, 'refresh_token.cookie.same_site' => 'Lax']);
+    $app->config()->set('app.url', 'https://api.example.test');
+    $app->config()->set('http.cors.allowed_origins', 'https://SPA.Example.Test');
+    $app->config()->set('http.cors.supports_credentials', true);
+    provisionTestAdmin($app);
+    $kernel = $app->container()->make(HttpKernel::class);
+
+    $login = sendJson($kernel, 'POST', '/api/v1/auth/login', ['email' => 'admin@larapix.test', 'password' => 'AdminSecret123!']);
+    $jar = ['larapix_rt' => $login['cookies']['larapix_rt']->getValue()];
+
+    // Malformed Origin with trailing slash must still fail closed
+    $trailingSlash = sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: $jar, originHeaders: ['HTTP_ORIGIN' => 'https://api.example.test/']);
+    expect($trailingSlash['status'])->toBe(403);
+
+    // Uppercase Origin matching APP_URL succeeds
+    $upperApi = sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: $jar, originHeaders: ['HTTP_ORIGIN' => 'HTTPS://API.EXAMPLE.TEST']);
+    expect($upperApi['status'])->toBe(200);
+    $jar = ['larapix_rt' => $upperApi['cookies']['larapix_rt']->getValue()];
+
+    // Lowercase Origin matching mixed-case CORS_ALLOWED_ORIGINS succeeds
+    $mixedCors = sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: $jar, originHeaders: ['HTTP_ORIGIN' => 'https://spa.example.test']);
+    expect($mixedCors['status'])->toBe(200);
+    $jar = ['larapix_rt' => $mixedCors['cookies']['larapix_rt']->getValue()];
+
+    // Wildcard in CORS_ALLOWED_ORIGINS never grants cross-origin cookie authority
+    $app->config()->set('http.cors.allowed_origins', '*');
+    $wildcardDenied = sendJson($kernel, 'POST', '/api/v1/auth/refresh', cookies: $jar, originHeaders: ['HTTP_ORIGIN' => 'https://spa.example.test']);
+    expect($wildcardDenied['status'])->toBe(403);
+});
+
+it('requires Secure for cross-site cookies and forces Secure in production', function (): void {
+    expect(fn() => new App\Modules\Auth\RefreshTokens\RefreshCookieFactory(secure: false, sameSite: 'None'))
+        ->toThrow(ConfigurationException::class, 'SameSite=None');
+    $previous = $_ENV;
+    try {
+        $_ENV['APP_ENV'] = 'production';
+        $_ENV['AUTH_REFRESH_COOKIE_SECURE'] = 'false';
+        $config = require dirname(__DIR__, 2) . '/config/auth.php';
+        expect($config['refresh_token']['cookie']['secure'])->toBeTrue();
+    } finally {
+        $_ENV = $previous;
+    }
 });

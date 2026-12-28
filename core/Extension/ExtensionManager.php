@@ -91,9 +91,15 @@ final class ExtensionManager
 
         foreach ($candidates as $name => $extension) {
             $extConfig = $this->configs[$name] ?? [];
+            $isActiveInMode = in_array($mode, $extension->supportedRuntimes(), true);
 
             foreach ($extension->dependencies($extConfig) as $dependency) {
                 if (isset($candidates[$dependency])) {
+                    if ($isActiveInMode
+                        && ! in_array($mode, $candidates[$dependency]->supportedRuntimes(), true)) {
+                        throw new ExtensionException(sprintf('Extension "%s" requires "%s", which is inactive in %s mode.', $name, $dependency, $mode->value));
+                    }
+
                     continue;
                 }
 
@@ -104,9 +110,11 @@ final class ExtensionManager
                 throw ExtensionException::missingDependency($name, $dependency);
             }
 
-            foreach ($extension->requiredSymbols($extConfig) as $symbol => $package) {
-                if (! $this->isSymbolAvailable($symbol)) {
-                    throw ExtensionException::missingPackage($name, $symbol, $package);
+            if ($isActiveInMode) {
+                foreach ($extension->requiredSymbols($extConfig) as $symbol => $package) {
+                    if (! $this->isSymbolAvailable($symbol)) {
+                        throw ExtensionException::missingPackage($name, $symbol, $package);
+                    }
                 }
             }
         }
@@ -137,12 +145,14 @@ final class ExtensionManager
     {
         $container = $app->container();
 
-        foreach ($this->disabled() as $disabled) {
-            $extensionName = $disabled->name();
+        foreach (array_diff_key($this->extensions, $this->active) as $extensionName => $inactive) {
+            $message = $this->isEnabled($extensionName)
+                ? sprintf('Extension "%s" is enabled but unavailable in %s mode.', $extensionName, $mode->value)
+                : null;
 
-            foreach ($disabled->providedServices() as $service) {
-                $container->bind($service, static function () use ($extensionName): never {
-                    throw new ExtensionNotEnabledException($extensionName);
+            foreach ($inactive->providedServices() as $service) {
+                $container->bind($service, static function () use ($extensionName, $message): never {
+                    throw new ExtensionNotEnabledException($extensionName, $message);
                 });
             }
         }

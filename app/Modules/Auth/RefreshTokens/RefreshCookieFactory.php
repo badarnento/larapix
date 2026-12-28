@@ -47,8 +47,12 @@ final readonly class RefreshCookieFactory
         $this->sameSite = match ($normalizedSameSite) {
             'strict' => Cookie::SAMESITE_STRICT,
             'none' => Cookie::SAMESITE_NONE,
-            default => Cookie::SAMESITE_LAX,
+            'lax' => Cookie::SAMESITE_LAX,
+            default => throw new ConfigurationException('AUTH_REFRESH_COOKIE_SAMESITE must be Strict, Lax or None.'),
         };
+        if ($this->usesCookie() && $this->sameSite === Cookie::SAMESITE_NONE && ! $this->secure) {
+            throw new ConfigurationException('SameSite=None requires AUTH_REFRESH_COOKIE_SECURE=true and HTTPS.');
+        }
     }
 
     public function transport(): string

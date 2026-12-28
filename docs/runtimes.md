@@ -52,32 +52,19 @@ Because FrankenPHP Worker boots `Application` **once per worker process** and re
 
 ---
 
-## 3. Performance Baseline
+Global and route middleware follow container lifetimes. A class or transient binding is resolved per traversal, a scoped binding is shared within the request, and an explicitly bound singleton survives worker requests. Use scoped or transient bindings for mutable middleware and constructor-injected request data. Keep singletons stateless or explicitly reset their state. Changing the global middleware list invalidates the compiled closure chain.
 
-### In-Process Benchmark (`php scripts/benchmark.php`)
-Measured on PHP `8.3.37` CLI (Linux, OPcache CLI disabled, no JIT):
+## 3. Measuring performance
 
-| Execution Mode | Iterations | Throughput | Mean Latency | p50 | p95 | p99 | Memory Footprint |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| **Cold Bootstrap (Uncached)** | 50 | — | `4.285 ms` | `3.390 ms` | `4.561 ms` | `6.091 ms` | — |
-| **Cold Bootstrap (`php artisan optimize`: config + modules + routes)** | 50 | — | `2.459 ms` | `1.730 ms` | `2.048 ms` | `2.192 ms` | — |
-| **Warm Persistent Worker Loop** (`FrankenPhpWorkerRuntime`, 1,000 reqs) | 1,000 | **`7,092.2 req/s`** | `0.139 ms` | `0.130 ms` | `0.188 ms` | `0.322 ms` | `9.42 MB` → `9.46 MB` (`+38.1 KB`; `16 MB` peak) |
+`php scripts/benchmark.php` reports the first application boot plus health dispatch after Composer autoload, repeated fresh Application instances in that CLI process, and 1,000 sequential dispatches through a warmed kernel. It reports which cache files are present. For a compiled comparison, run optimize in a disposable checkout, rerun the benchmark and clear its cache. These timings exclude network access and OS/PHP process startup.
 
-Reproduce locally:
+For HTTP testing, choose one runtime at a time (`--profile frankenphp` for FrankenPHP Worker or `--profile fpm` for PHP-FPM + Nginx), use a disposable PostgreSQL database, enable `HEALTH_CHECK_DB=true`, migrate, and seed. Verify readiness reports database `ok`. Obtain a short-lived access token from the test login and supply it through `BENCH_BEARER` only for the authenticated sample.
 
 ```bash
-php scripts/benchmark.php
-
-# Compare with compiled config, module, and route caches:
-php artisan optimize && php scripts/benchmark.php && php artisan cache:clear
+wrk -t1 -c4 -d3s -s scripts/http-benchmark.lua "$BASE_URL/api/v1/health"
+wrk -t1 -c4 -d3s -s scripts/http-benchmark.lua "$BASE_URL/api/v1/health/ready"
+# With BENCH_BEARER exported for this invocation
+wrk -t1 -c4 -d3s -s scripts/http-benchmark.lua "$BASE_URL/api/v1/auth/me"
 ```
 
-### Live Container Verification
-Measured on Docker `29.10.1` with PHP `8.4` containers built from [docker/Dockerfile](../docker/Dockerfile):
-
-| Target / Check | Measured Result |
-| --- | --- |
-| Production PHP INI (`frankenphp` & `php-fpm`) | Both verified: `display_errors=Off`, `display_startup_errors=Off`, `log_errors=On`, `error_log=/dev/stderr`, `expose_php=Off` |
-| Full Pest suite in PHP 8.4 container (`pdo_sqlite` active) | **89/90 passed (715 assertions, 0 DB skips)** in `1.50 s` — verifies all 5 migrations (`users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `refresh_sessions`, `auth_otps`), rollback, transactions, and queries (only optional `ext-redis` skipped in slim image; passes on hosts with `phpredis`) |
-| Live FrankenPHP Worker boot-ID reuse & recycle (`WORKERS=1`, `MAX_REQUESTS=3`) | 8/8 dynamic requests hit `/app/public/worker.php` with **`3 / 3 / 2`** boot-ID reuse, query strings preserved, static files `200`, `/.env` `404` |
-| Live PostgreSQL 17 schema isolation smoke | `system.migrations`, `credentials.*`, and `master` schema isolation & safe rollback verified with zero warnings |
+The script counts non-200 responses and reports throughput, latency percentiles and socket errors separately. Record PHP container memory with Docker stats, restart counts and worker recycle settings. For a capacity decision, warm each endpoint, repeat longer runs at the expected concurrency and track memory over many recycle intervals.

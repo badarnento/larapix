@@ -81,19 +81,26 @@ it('rolls back leaked uncommitted transactions on worker reset()', function (): 
     $database = $app->container()->make(DatabaseManager::class);
     $connection = $database->connection();
 
-    $connection->beginTransaction();
-    $connection->table('users')->insert([
-        'name' => 'Uncommitted',
-        'email' => 'uncommitted@example.com',
-        'password' => 'hash',
-        'is_active' => true,
-    ]);
+    $router = $app->container()->make(\Larapix\Core\Http\Router::class);
+    $router->get('/broken-write', static function () use ($connection): never {
+        $connection->beginTransaction();
+        $connection->table('users')->insert([
+            'name' => 'Uncommitted',
+            'email' => 'uncommitted@example.com',
+            'password' => 'hash',
+            'is_active' => true,
+        ]);
 
-    expect($connection->transactionLevel())->toBe(1);
+        throw new RuntimeException('write failed');
+    });
+    $worker = new \Larapix\Core\Runtime\FrankenPhpWorkerRuntime(
+        $app->container()->make(\Larapix\Core\Http\HttpKernel::class),
+        new \Larapix\Core\Http\ResponseEmitter(),
+    );
+    $response = $worker->handleOnce(\Larapix\Core\Http\Request::create('/broken-write'));
 
-    $app->resettables()->resetAll();
-
-    expect($connection->transactionLevel())->toBe(0)
+    expect($response->getStatusCode())->toBe(500)
+        ->and($connection->transactionLevel())->toBe(0)
         ->and($connection->table('users')->count())->toBe(0);
 })->skip(! extension_loaded('pdo_sqlite'), 'Requires ext-pdo_sqlite on the PHP runtime.');
 

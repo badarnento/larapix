@@ -10,8 +10,8 @@ use Larapix\Core\Http\ResponseEmitter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Shared single-request HTTP runtime serving Built-in Server ('builtin'),
- * FrankenPHP Classic ('frankenphp:classic'), and PHP-FPM + Nginx ('fpm').
+ * Shared single-request HTTP runtime serving Built-in Server ('builtin')
+ * and PHP-FPM + Nginx ('fpm').
  */
 final class SingleRequestRuntime implements HttpRuntimeInterface
 {

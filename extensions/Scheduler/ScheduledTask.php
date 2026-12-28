@@ -10,6 +10,12 @@ use InvalidArgumentException;
 
 final readonly class ScheduledTask
 {
+    /** @var list<array{0: int, 1: int}> */
+    private const BOUNDS = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 6]];
+
+    /** @var list<string> */
+    private array $fields;
+
     /**
      * @param  Closure(): void  $callback
      */
@@ -17,11 +23,8 @@ final readonly class ScheduledTask
         public string $name,
         public string $expression,
         private Closure $callback,
-    ) {}
-
-    public function isDue(DateTimeImmutable $now): bool
-    {
-        $parts = preg_split('/\s+/', trim($this->expression));
+    ) {
+        $parts = preg_split('/\s+/', trim($expression));
 
         if (! is_array($parts) || count($parts) !== 5) {
             throw new InvalidArgumentException(sprintf(
@@ -31,6 +34,34 @@ final readonly class ScheduledTask
             ));
         }
 
+        foreach ($parts as $index => $field) {
+            if ($field === '*') {
+                continue;
+            }
+
+            [$min, $max] = self::BOUNDS[$index];
+            foreach (explode(',', $field) as $segment) {
+                if (preg_match('~^\*/([1-9][0-9]*)$~D', $segment, $stepMatch)) {
+                    $step = (int) $stepMatch[1];
+                    if ($step <= $max) {
+                        continue;
+                    }
+                }
+                if (preg_match('/^([0-9]+)(?:-([0-9]+))?$/D', $segment, $range)) {
+                    $start = (int) $range[1];
+                    $end = (int) ($range[2] ?? $start);
+                    if ($start >= $min && $end <= $max && $start <= $end) {
+                        continue;
+                    }
+                }
+                throw new InvalidArgumentException(sprintf('Unsupported cron field "%s" for task "%s".', $field, $name));
+            }
+        }
+        $this->fields = $parts;
+    }
+
+    public function isDue(DateTimeImmutable $now): bool
+    {
         $values = [
             (int) $now->format('i'), // minute 0-59
             (int) $now->format('G'), // hour 0-23
@@ -39,8 +70,8 @@ final readonly class ScheduledTask
             (int) $now->format('w'), // day of week 0-6
         ];
 
-        foreach ($parts as $index => $field) {
-            if (! $this->fieldMatches($field, $values[$index])) {
+        foreach ($this->fields as $index => $field) {
+            if (! $this->fieldMatches($field, $values[$index], self::BOUNDS[$index][0])) {
                 return false;
             }
         }
@@ -53,7 +84,7 @@ final readonly class ScheduledTask
         ($this->callback)();
     }
 
-    private function fieldMatches(string $field, int $value): bool
+    private function fieldMatches(string $field, int $value, int $min): bool
     {
         if ($field === '*') {
             return true;
@@ -63,7 +94,7 @@ final readonly class ScheduledTask
             if (str_starts_with($segment, '*/')) {
                 $step = (int) substr($segment, 2);
 
-                if ($step > 0 && $value % $step === 0) {
+                if (($value - $min) % $step === 0) {
                     return true;
                 }
 
@@ -73,14 +104,14 @@ final readonly class ScheduledTask
             if (str_contains($segment, '-')) {
                 [$start, $end] = explode('-', $segment, 2);
 
-                if (is_numeric($start) && is_numeric($end) && $value >= (int) $start && $value <= (int) $end) {
+                if ($value >= (int) $start && $value <= (int) $end) {
                     return true;
                 }
 
                 continue;
             }
 
-            if (is_numeric($segment) && (int) $segment === $value) {
+            if ((int) $segment === $value) {
                 return true;
             }
         }

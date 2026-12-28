@@ -9,7 +9,7 @@ use Larapix\Core\Database\SchemaResolver;
 use Larapix\Core\Database\UsesSchema;
 
 /**
- * Eloquent model confined to User module Persistence (`credentials.users` on pgsql/sqlsrv).
+ * Eloquent model confined to User module Persistence (`credentials.users` on pgsql).
  *
  * @property int $id
  * @property string $name

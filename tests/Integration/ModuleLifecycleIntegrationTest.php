@@ -143,3 +143,42 @@ it('fails fast during DependencyValidation when a module depends on a disabled o
             ->and($exception->getMessage())->toContain('depends on "redis"');
     }
 });
+
+it('validates scheduler module requirements for the target runtime', function (RuntimeMode $mode): void {
+    $app = (new Application(dirname(__DIR__, 2)))->withoutEnvLoading()
+        ->withExtensions([Larapix\Extensions\Scheduler\SchedulerExtension::class])
+        ->withFeatureOverrides(['scheduler' => ['enabled' => true]])
+        ->withModules([new ModuleManifest('reports', '1', true, ['scheduler'], [], null, null, __DIR__)]);
+    if ($mode === RuntimeMode::Http) {
+        expect(fn() => $app->boot($mode))->toThrow(LifecycleException::class, 'scheduler');
+    } else {
+        $app->boot($mode);
+        expect($app->extensions()->isActive('scheduler'))->toBeTrue();
+    }
+})->with([RuntimeMode::Http, RuntimeMode::Console, RuntimeMode::Scheduler]);
+
+it('validates the HTTP capability set when console optimize discovers fresh modules', function (): void {
+    $app = (new Application(dirname(__DIR__, 2)))->withoutEnvLoading()
+        ->withExtensions([Larapix\Extensions\Scheduler\SchedulerExtension::class])
+        ->withFeatureOverrides(['scheduler' => ['enabled' => true]])
+        ->withModules([new ModuleManifest('reports', '1', true, ['scheduler'], [], null, null, __DIR__)]);
+    $app->boot(RuntimeMode::Console);
+    expect(fn() => $app->discoverFreshModules(new Larapix\Core\Application\ConfigRepository()))
+        ->toThrow(Larapix\Core\Module\ModuleException::class, 'scheduler');
+});
+
+it('serves the Health-only manifest and omits Auth routes and commands', function (): void {
+    $root = dirname(__DIR__, 2);
+    $app = (new Application($root))->withoutEnvLoading()
+        ->withProviders(require $root . '/bootstrap/providers.php')
+        ->withModules([$root . '/app/Modules/Health/module.php']);
+    $app->boot(RuntimeMode::Http);
+    $kernel = $app->container()->make(HttpKernel::class);
+    foreach (['/api/v1/health' => 200, '/api/v1/auth/me' => 404] as $uri => $status) {
+        $request = Request::create($uri);
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+        expect($response->getStatusCode())->toBe($status);
+    }
+    expect((new Larapix\Core\Console\ConsoleKernel($app))->symfony()->has('auth:create-admin'))->toBeFalse();
+});

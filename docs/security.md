@@ -33,8 +33,8 @@ Security controls are built directly into Larapix's HTTP pipeline, `Auth` module
 | `POST /api/v1/auth/login` | `throttle:10,60` | Verifies Turnstile (if `AUTH_TURNSTILE_ENABLED=true`) and email + password + `is_active` (constant-time dummy bcrypt on unknown email). When `AUTH_OTP_ENABLED=false`: creates session in `credentials.refresh_sessions`, sets HttpOnly cookie (in `cookie`/`both` mode), and returns `{ access_token, token_type, expires_in, user }`. When `AUTH_OTP_ENABLED=true`: issues 6-digit OTP and returns `{ otp_required: true, expires_in }`. |
 | `POST /api/v1/auth/send-otp` | `throttle:10,60` | Fintools-compatible endpoint to trigger/resend a 6-digit login OTP (requires `AUTH_OTP_ENABLED=true`, valid password, and Turnstile when enabled). |
 | `POST /api/v1/auth/verify-otp` | `throttle:10,60` | Validates `{ email, otp }` with atomic single-use consumption, creates session, sets HttpOnly cookie, and returns `{ access_token, token_type, expires_in, user }`. |
-| `POST /api/v1/auth/refresh` | `throttle:20,60` | Reads refresh token from HttpOnly cookie and/or JSON body according to `AUTH_REFRESH_TRANSPORT`, performs in-place CAS rotation updating `token_hash` & `access_token_hash`, reloads fresh RBAC roles/permissions, rotates cookie, and returns `{ access_token, token_type, expires_in }`. |
-| `POST /api/v1/auth/logout` | `throttle:20,60` | Works even when the access token has expired (no `auth` middleware): revokes the session via expired `Authorization: Bearer` (signature/iss/aud verified with expiry ignored) and/or refresh cookie/body, always clears the HttpOnly cookie, and returns `200`. |
+| `POST /api/v1/auth/refresh` | `RefreshCookieOriginMiddleware`, `throttle:20,60` | Validates trusted `Origin`/`Referer` when a refresh cookie is presented, reads refresh token from HttpOnly cookie and/or JSON body according to `AUTH_REFRESH_TRANSPORT`, performs in-place CAS rotation updating `token_hash` & `access_token_hash`, reloads fresh RBAC roles/permissions, rotates cookie, and returns `{ access_token, token_type, expires_in }`. |
+| `POST /api/v1/auth/logout` | `RefreshCookieOriginMiddleware`, `throttle:20,60` | Works even when the access token has expired (no `auth` middleware): validates trusted `Origin`/`Referer` when a refresh cookie is presented, revokes the session via expired `Authorization: Bearer` (signature/iss/aud verified with expiry ignored) and/or refresh cookie/body, clears the HttpOnly cookie only when presented, and returns `200`. |
 | `POST /api/v1/auth/logout-all` | `auth` | Revokes all active sessions for the authenticated user and clears the HttpOnly cookie. |
 | `POST /api/v1/auth/change-password` | `auth` | Verifies `current_password`, enforces `different:current_password`, updates password hash, immediately revokes all active sessions, and clears the HttpOnly cookie. |
 | `GET /api/v1/auth/me` | `auth` | Returns authenticated `id`, `email`, `name`, `roles`, and `permissions`. |
@@ -52,7 +52,7 @@ Security controls are built directly into Larapix's HTTP pipeline, `Auth` module
 ### Cookie & SPA CORS Configuration
 For browser SPAs using `withCredentials: true` (e.g., React + Axios):
 - Set explicit origins (`CORS_ALLOWED_ORIGINS=https://app.example.com`) and `CORS_SUPPORTS_CREDENTIALS=true`.
-- `AUTH_REFRESH_COOKIE_SECURE` automatically defaults to `true` when `APP_ENV=production` and `false` in `local`/`testing` (overridable via env).
+- `AUTH_REFRESH_COOKIE_SECURE` is forced to `true` whenever `APP_ENV=production` (cannot be overridden to `false` in production) and defaults to `false` in `local`/`testing`.
 - For mobile or non-browser API clients, set `AUTH_REFRESH_TRANSPORT=body` (or `both` when serving web + mobile simultaneously).
 
 ---
@@ -76,3 +76,14 @@ For browser SPAs using `withCredentials: true` (e.g., React + Axios):
 ## 4. Automated Security Regression Gate
 
 [tests/Feature/SecurityHardeningTest.php](../tests/Feature/SecurityHardeningTest.php) dynamically inspects **every** registered route in `Router::listRoutes()` and fails CI if any non-public endpoint omits `auth` or any public write endpoint omits `throttle`, and verifies CORS credentials fail closed on `*`.
+
+
+---
+
+## 5. Browser & Native Refresh Clients
+
+For cookie refresh and logout, the API checks the browser's Origin before rotating or revoking a session. A missing Origin falls back to the origin of Referer. A missing pair, opaque Origin or untrusted origin returns 403. A supplied Origin takes precedence over Referer. Configure `APP_URL` as the externally visible API URL. This comparison uses configured origins and ignores forwarded Host headers.
+
+For an SPA at `https://spa.example.test` calling `https://api.example.test`, enable CORS credentials, set `CORS_ALLOWED_ORIGINS=https://spa.example.test`, and send `credentials: 'include'` on login, refresh and logout. Use exact origins including any non-default port. Keep the cookie host-only unless multiple hosts genuinely need it. Same-site HTTPS subdomains can use Lax. Cross-site cookies require None and Secure, and browser third-party-cookie settings may still prevent delivery. Production forces Secure. All refresh cookies are HttpOnly. [MDN cookie attributes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
+
+For native clients, choose body transport and send the refresh token explicitly. Headerless body-only refresh and bearer-only logout work without a cookie. A client that deliberately sends a refresh cookie must supply a trusted origin, including in mixed transport mode. CORS response headers alone cannot authorize a state change. [OWASP CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)

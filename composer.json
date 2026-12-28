@@ -52,7 +52,7 @@
     },
     "scripts": {
         "setup": [
-            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php scripts/setup.php",
             "@php artisan key:generate",
             "@php artisan jwt:secret"
         ],

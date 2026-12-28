@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Auth\Http\AuthController;
+use App\Modules\Auth\Http\RefreshCookieOriginMiddleware;
 use Larapix\Core\Http\Router;
 
 return static function (Router $router): void {
@@ -20,11 +21,11 @@ return static function (Router $router): void {
             ->name('verify-otp');
 
         $router->post('/refresh', [AuthController::class, 'refresh'])
-            ->middleware(['throttle:20,60'])
+            ->middleware([RefreshCookieOriginMiddleware::class, 'throttle:20,60'])
             ->name('refresh');
 
         $router->post('/logout', [AuthController::class, 'logout'])
-            ->middleware(['throttle:20,60'])
+            ->middleware([RefreshCookieOriginMiddleware::class, 'throttle:20,60'])
             ->name('logout');
 
         $router->middleware(['auth'])->group(static function (Router $router): void {

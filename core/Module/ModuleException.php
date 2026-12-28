@@ -21,7 +21,7 @@ final class ModuleException extends RuntimeException
     public static function missingDependency(string $module, string $dependency): self
     {
         return new self(sprintf(
-            'Module "%s" depends on "%s", which is not registered.',
+            'Module "%s" depends on "%s", which is not registered or active in this runtime.',
             $module,
             $dependency,
         ));

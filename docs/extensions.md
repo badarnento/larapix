@@ -13,7 +13,7 @@ When an extension is disabled (`enabled => false`):
 - Larapix never silently enables an extension merely because a class is referenced.
 
 When an extension is enabled (`enabled => true`):
-- Stage 8 (`DependencyValidation`) verifies extension dependencies, checks for cycles, validates `RuntimeMode` compatibility, and checks `requiredSymbols()` (failing fast with the exact `composer require` command if an optional `suggest` package is missing).
+- Stage 8 (`DependencyValidation`) verifies extension dependencies, checks for cycles, validates `RuntimeMode` compatibility, and checks `requiredSymbols()` for extensions active in the current runtime (reporting the missing symbol and its installation requirement).
 
 ---
 
@@ -48,6 +48,7 @@ FEATURE_SCHEDULER=true
 FEATURE_REDIS=true
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
+REDIS_PASSWORD=
 ```
 
 Inspect active vs. disabled status at any time:
@@ -78,3 +79,13 @@ Register cron tasks in `routes/console.php` using `$scheduler->call('prune-token
 
 ### Redis (`RedisClientInterface`)
 Inject `Larapix\Extensions\Redis\RedisClientInterface`. `PhpRedisClient` opens the TCP socket lazily on the first command (`get`, `set`, `delete`, `exists`, `ping`), keeping application bootstrap fast even when Redis is enabled.
+
+---
+
+## 5. Runtime State, Queue & Scheduler Semantics
+
+After a successful boot, **installed** means registered in `bootstrap/extensions.php`, **enabled** means selected in feature configuration, and **active** means registered and booted for that runtime. A module requiring Scheduler can boot in Console or Scheduler mode with that feature enabled. HTTP boot rejects that dependency. Console `extension:list` reports the current console process. The optimizer validates its route cache for HTTP.
+
+Sync dispatch executes immediately in the caller and propagates job failures. Memory dispatch stores FIFO objects per queue in one dispatcher. Restart loses pending jobs and replicas have independent queues. The worker removes each job before execution, logs a failed job and continues after reset. It provides no retry or delivery guarantee. Redis exposes a separate client and does not back either driver.
+
+Scheduling checks five numeric fields in order, with all fields required to match. Supported fields use wildcards, numbers, lists, inclusive ranges, and bounded wildcard steps (`*/N`, anchored to field minimums so 1-based day-of-month and month fields follow standard cron semantics). Weekdays run from 0 (Sunday) to 6. Each `runDue()` call executes due callbacks synchronously, including a second call in the same minute. Run one scheduler for a workload or coordinate externally. There is no built-in daemon, deduplication, overlap lock or replica coordination.

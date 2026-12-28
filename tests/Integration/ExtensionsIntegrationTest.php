@@ -82,6 +82,21 @@ it('evaluates cron expressions and executes only due tasks in Scheduler extensio
 
     expect($executedNames)->toBe(['every-minute', 'quarter-hour'])
         ->and($ran)->toBe(['every-minute', 'quarter-hour']);
+    expect($scheduler->runDue(new DateTimeImmutable('2026-12-26 14:30:00')))->toBe($executedNames)
+        ->and(fn() => $scheduler->call('invalid-zero-step', '*/0 * * * *', static fn() => null))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $scheduler->call('invalid-overflow-step', '*/60 * * * *', static fn() => null))->toThrow(InvalidArgumentException::class)
+        ->and(fn() => $scheduler->call('invalid-huge-step', '*/999 * * * *', static fn() => null))->toThrow(InvalidArgumentException::class);
+
+    // 1-based fields (day-of-month, month) anchor steps at 1 (standard cron semantics: 1, 3, 5... and Jan, Apr, Jul, Oct)
+    $everyOtherDay = new Larapix\Extensions\Scheduler\ScheduledTask('every-other-day', '0 0 */2 * *', static fn() => null);
+    expect($everyOtherDay->isDue(new DateTimeImmutable('2026-01-01 00:00:00')))->toBeTrue()
+        ->and($everyOtherDay->isDue(new DateTimeImmutable('2026-01-02 00:00:00')))->toBeFalse()
+        ->and($everyOtherDay->isDue(new DateTimeImmutable('2026-01-03 00:00:00')))->toBeTrue();
+
+    $quarterly = new Larapix\Extensions\Scheduler\ScheduledTask('quarterly', '0 0 1 */3 *', static fn() => null);
+    expect($quarterly->isDue(new DateTimeImmutable('2026-01-01 00:00:00')))->toBeTrue()
+        ->and($quarterly->isDue(new DateTimeImmutable('2026-03-01 00:00:00')))->toBeFalse()
+        ->and($quarterly->isDue(new DateTimeImmutable('2026-04-01 00:00:00')))->toBeTrue();
 });
 
 it('stores files safely with Filesystem extension and blocks path traversal', function (): void {
@@ -130,4 +145,22 @@ it('keeps Redis extension lazy and never connects on resolve', function (): void
 
     expect($redis)->toBeInstanceOf(PhpRedisClient::class)
         ->and($redis->isConnected())->toBeFalse();
+});
+
+it('executes sync dispatch inline and confines pending memory jobs to their dispatcher', function (): void {
+    $job = new class implements JobInterface {
+        public int $calls = 0;
+
+        public function handle(): void
+        {
+            $this->calls++;
+        }
+    };
+    (new Larapix\Extensions\Queue\SyncQueueDriver())->dispatch($job);
+    $queue = new Larapix\Extensions\Queue\InMemoryQueueDriver();
+    $queue->dispatch($job);
+    expect($job->calls)->toBe(1)
+        ->and((new Larapix\Extensions\Queue\InMemoryQueueDriver())->size())->toBe(0)
+        ->and($queue->pop())->toBe($job)
+        ->and($queue->size())->toBe(0);
 });

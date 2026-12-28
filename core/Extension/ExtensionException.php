@@ -45,10 +45,9 @@ final class ExtensionException extends RuntimeException
     public static function missingPackage(string $extension, string $symbol, string $package): self
     {
         return new self(sprintf(
-            'Extension "%s" is enabled but requires "%s" (%s). Install it via "composer require %s" or disable "%s" in config/features.php.',
+            'Extension "%s" is enabled but requires "%s". Install %s or disable "%s" in config/features.php.',
             $extension,
             $symbol,
-            $package,
             $package,
             $extension,
         ));

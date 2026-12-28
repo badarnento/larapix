@@ -305,11 +305,11 @@ final class Application implements ApplicationInterface
             composerInstalledJson: $this->resolveComposerInstalledJson($freshConfig),
         );
 
-        $enabledFeatures = $this->resolveEnabledFeatures($freshConfig);
-        $enabledExtensions = array_keys(array_filter($enabledFeatures));
-        $available = array_values(array_unique([...$this->capabilities, ...$enabledExtensions]));
-
-        $freshManager->validate($available);
+        $this->resolveEnabledFeatures($freshConfig);
+        $extensions = new ExtensionManager();
+        $extensions->discover($this->extensionDefinitions, $this->container);
+        // The optimizer publishes routes for the HTTP kernel.
+        $this->validateModuleCapabilities($freshManager, $extensions, $freshConfig, RuntimeMode::Http);
 
         return $freshManager;
     }
@@ -511,20 +511,15 @@ final class Application implements ApplicationInterface
 
     private function validateDependencies(RuntimeMode $mode): void
     {
-        /** @var array<string, mixed> $featuresConfig */
-        $featuresConfig = [];
-        foreach ($this->config->array('features', []) as $key => $value) {
-            if (is_string($key)) {
-                $featuresConfig[$key] = $value;
-            }
-        }
+        $this->validateModuleCapabilities($this->modules, $this->extensions, $this->config, $mode);
+    }
 
-        $this->extensions->validate($featuresConfig, $mode);
-
-        $enabledExtensions = array_keys(array_filter($this->enabledFeatures));
-        $available = array_values(array_unique([...$this->capabilities, ...$enabledExtensions]));
-
-        $this->modules->validate($available);
+    private function validateModuleCapabilities(ModuleManager $modules, ExtensionManager $extensions, ConfigRepository $config, RuntimeMode $mode): void
+    {
+        $features = array_filter($config->array('features', []), 'is_string', ARRAY_FILTER_USE_KEY);
+        $extensions->validate($features, $mode);
+        $active = array_map(static fn(ExtensionInterface $extension): string => $extension->name(), $extensions->active());
+        $modules->validate([...$this->capabilities, ...$active]);
     }
 
     private function registerProviders(): void

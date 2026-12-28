@@ -19,7 +19,7 @@
 1. **No `laravel/framework` / No `Illuminate\Foundation\Application`**: Compose individual `illuminate/*` packages aligned to a single verified major version (`^13.49`).
 2. **Zero Static Facades & Zero Global Request State**:
    - Route files return closures receiving `Router`: `return static function (Router $router): void { ... };`.
-   - Per-request state lives exclusively in `RequestContext` — never in static properties.
+   - Application-owned request data belongs in the request, RequestContext or scoped bindings. Illuminate model and Symfony proxy process state are documented in docs/architecture.md.
 3. **FrankenPHP Worker Safety**:
    - Every stateful singleton implements `Larapix\Core\Contracts\ResettableInterface` and registers with `ResettableRegistry`.
    - Worker execution runs inside `try/finally` calling `HttpKernel::terminate()` (`ResettableRegistry::resetAll()`, `Router::resetRequestState()`, `ContainerInterface::forgetScopedInstances()`), retires with exit code `1` on cleanup failure, and recycles at `FRANKENPHP_MAX_REQUESTS`.
@@ -50,7 +50,7 @@
   - `Database\Seeders\` → `database/seeders/`
   - `Tests\` → `tests/` (6 flat suites: `Unit`, `Integration`, `Feature`, `Architecture`, `Runtime`, `Fixtures`)
 - **CLI**: `symfony/console` via root `artisan` (`php artisan`, 21 commands).
-- **Database**: Lazy `illuminate/database` (Eloquent + Query Builder + native `Migrator`) with driver-aware `SchemaResolver` (`system`, `credentials`, `master` schemas on `pgsql`/`sqlsrv`, transparent unqualified fallback on `sqlite`/`mysql`); PostgreSQL (`pgsql`) default in `config/database.php` and `.env.example`, SQLite `:memory:` in `phpunit.xml`.
+- **Database**: Lazy `illuminate/database` (Eloquent + Query Builder + native `Migrator`) with driver-aware `SchemaResolver` (`system`, `credentials`, `master` schemas on `pgsql`, transparent unqualified fallback on `sqlite`/`mysql`); PostgreSQL default in `.env.example` and Compose, SQLite opt-in locally and `:memory:` in `phpunit.xml`.
 - **Auth, Refresh Sessions & RBAC Starter**: `Auth` module with session-bound short-lived JWT (`firebase/php-jwt`, `AUTH_STATEFUL_ACCESS_TOKEN=true` for instant revocation), DB-backed `credentials.refresh_sessions` (1 row/session, UUIDv7 `session_id`, in-place CAS rotation, `AUTH_MAX_SESSIONS=2` eviction, zero-Redis 30s reuse grace window), configurable HttpOnly cookie transport (`AUTH_REFRESH_TRANSPORT=cookie|body|both`, default `cookie`), expired-Bearer + cookie `POST /logout`, opt-in 6-digit DB OTP (`credentials.auth_otps`) & Cloudflare Turnstile (both OFF by default), and RBAC (`role:` / `permission:` middleware + `credentials.{roles,permissions,role_permissions,user_roles}`).
 - **QA Tools**: Pest (+ Pest Arch), PHPStan Level 8, Laravel Pint, GitHub Actions CI (`.github/workflows/ci.yml`).
 

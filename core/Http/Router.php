@@ -26,6 +26,8 @@ final class Router
 {
     private readonly IlluminateRouter $router;
 
+    private readonly ReflectionProperty $originalParameters;
+
     private readonly ?ReflectionProperty $currentProperty;
 
     private readonly ?ReflectionProperty $currentRequestProperty;
@@ -50,6 +52,7 @@ final class Router
             );
         }
 
+        $this->originalParameters = new ReflectionProperty(Route::class, 'originalParameters');
         $this->router = new IlluminateRouter($events, $illuminateContainer);
         $this->currentProperty = property_exists($this->router, 'current')
             ? new ReflectionProperty($this->router, 'current')
@@ -284,6 +287,8 @@ final class Router
 
         if ($current instanceof Route) {
             $current->flushController();
+            $current->parameters = null;
+            $this->originalParameters->setValue($current, null);
         }
 
         $this->currentProperty?->setValue($this->router, null);
