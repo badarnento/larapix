@@ -59,7 +59,7 @@ Run `php scripts/benchmark.php` for CLI boot/dispatch timings, or `scripts/http-
 
 ## Technology Stack
 
-- **PHP**: `~8.4.29 || ^8.5.14` host baseline, PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM Docker images
+- **PHP**: `^8.4` (`8.4+` / `8.5+` host baseline; PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM Docker images)
 - **Core Packages**: Individual `illuminate/*` (`^13.49`), `lcobucci/jwt` (`^5.7`), `monolog/monolog` (`^3.14`), `symfony/console` (`^8.2`), `vlucas/phpdotenv` (`^5.8`)
 - **Quality & Testing**: `pestphp/pest` (`^5.5` + Pest Arch), `phpstan/phpstan` (`^2.4`, Level 8), `laravel/pint` (`^1.33`)
 - **Deployment**: Multi-stage Dockerfiles (`dunglas/frankenphp:1-php8.5.14-alpine`, `php:8.4-fpm-bookworm`), `nginx:1.28-alpine`, Docker Compose profiles
@@ -71,8 +71,13 @@ Run `php scripts/benchmark.php` for CLI boot/dispatch timings, or `scripts/http-
 > Coming from Laravel? Read [Getting Started & Laravel Cheat Sheet](docs/getting-started.md) — it covers setup and the only differences you need to know.
 
 ```bash
-composer install
-composer setup
+# Recommended: create a new project via Composer (automatically runs `composer setup`)
+composer create-project larapix/larapix my-api
+cd my-api
+
+# Or clone the repository directly:
+# composer install && composer setup
+
 # Set DB_PASSWORD (or switch to DB_CONNECTION=sqlite) in .env, then:
 php artisan migrate
 php artisan db:seed

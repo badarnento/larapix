@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+/.gitattributes export-ignore
+/docs/analyze-result export-ignore

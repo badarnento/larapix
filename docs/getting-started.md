@@ -6,7 +6,7 @@ This guide gets a local Larapix backend running in minutes and summarizes every 
 
 ## 1. Prerequisites
 
-- **PHP 8.4+** (`~8.4.29 || ^8.5.14`, verified on PHP `8.4.29`, PHP `8.5.14`, and `dunglas/frankenphp:1-php8.5.14-alpine` Docker images)
+- **PHP 8.4+** (`^8.4`, verified on PHP `8.4.29`, PHP `8.5.14`, and `dunglas/frankenphp:1-php8.5.14-alpine` Docker images)
 - **Composer 2**
 - Required PHP extensions: `ctype`, `fileinfo`, `json`, `mbstring`, `openssl`, `pdo`, `sodium`, `tokenizer`, `xml`
 - Database PDO driver: `pdo_pgsql` for PostgreSQL (default); optional `pdo_sqlite` for opt-in local SQLite or direct SQLite PDO tests, or `pdo_mysql` for MySQL.
@@ -17,8 +17,13 @@ This guide gets a local Larapix backend running in minutes and summarizes every 
 ## 2. Installation & Quick Start
 
 ```bash
-composer install
-composer setup
+# Recommended: scaffold a new project via Composer (automatically runs `composer setup`)
+composer create-project larapix/larapix my-api
+cd my-api
+
+# Or when cloning directly from Git:
+# composer install && composer setup
+
 # Update DB_HOST / DB_USERNAME / DB_PASSWORD in .env for your PostgreSQL instance, then:
 php artisan migrate
 php artisan db:seed

@@ -13,7 +13,7 @@
         "microservices"
     ],
     "require": {
-        "php": "~8.4.29 || ^8.5.14",
+        "php": "^8.4",
         "illuminate/cache": "^13.49",
         "illuminate/config": "^13.49",
         "illuminate/container": "^13.49",
@@ -55,6 +55,9 @@
             "@php scripts/setup.php",
             "@php artisan key:generate",
             "@php artisan jwt:secret"
+        ],
+        "post-create-project-cmd": [
+            "@composer setup"
         ],
         "test": "vendor/bin/pest",
         "analyse": "vendor/bin/phpstan analyse --memory-limit=512M",
