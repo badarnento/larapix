@@ -13,7 +13,8 @@ RUN --mount=type=cache,target=/tmp/composer-cache \
         --prefer-dist \
         --no-interaction \
         --no-progress \
-        --no-scripts
+        --no-scripts \
+        --ignore-platform-req=php
 
 # ==============================================================================
 # Stage 2: Allowlisted release source + authoritative classmap autoloader
@@ -33,36 +34,34 @@ COPY docker/php-fpm/preload.php ./docker/php-fpm/preload.php
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-interaction
 
 # ==============================================================================
-# Stage 3a: Compile native PHP extensions against exact FrankenPHP PHP 8.4 ABI
+# Stage 3a: Compile native PHP extensions against exact FrankenPHP PHP 8.5.14 Alpine ABI
 # ==============================================================================
-FROM dunglas/frankenphp:1-php8.4-bookworm AS frankenphp-ext-builder
+FROM dunglas/frankenphp:1-php8.5.14-alpine AS frankenphp-ext-builder
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        libpq-dev \
-        libsqlite3-dev \
-        libzip-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql opcache zip pcntl; \
-    pecl install redis; \
+    apk add --no-cache \
+        $PHPIZE_DEPS \
+        libzip-dev \
+        linux-headers \
+        postgresql-dev \
+        sqlite-dev; \
+    docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql zip pcntl; \
+    pecl install redis < /dev/null; \
     docker-php-ext-enable redis; \
-    rm -rf /var/lib/apt/lists/* /tmp/pear
+    rm -rf /tmp/pear
 
 # ==============================================================================
-# Stage 4a: Slim production FrankenPHP image (Persistent Worker Mode)
+# Stage 4a: Slim production FrankenPHP Alpine image (Persistent Worker Mode)
 # ==============================================================================
-FROM dunglas/frankenphp:1-php8.4-bookworm AS frankenphp
+FROM dunglas/frankenphp:1-php8.5.14-alpine AS frankenphp
 WORKDIR /app
 
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        curl \
-        libpq5 \
-        libsqlite3-0 \
-        libzip4; \
-    rm -rf /var/lib/apt/lists/*; \
-    groupadd -g 1000 larapix; \
-    useradd -u 1000 -g larapix -m -s /bin/sh larapix; \
+    apk add --no-cache \
+        libpq \
+        libzip \
+        sqlite-libs; \
+    addgroup -g 1000 -S larapix; \
+    adduser -u 1000 -G larapix -S -D -s /bin/sh larapix; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
     mkdir -p /data/caddy /config/caddy /app/storage/logs /app/storage/app /app/storage/cache /app/storage/framework/cache; \
     chown -R larapix:larapix /data /config /app/storage
@@ -95,7 +94,7 @@ USER larapix
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/api/v1/health || exit 1
+    CMD wget -qO- http://127.0.0.1:8080/api/v1/health >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/local/bin/larapix-entrypoint"]
 
