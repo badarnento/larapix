@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Modules\Auth\AuthIdentity;
 use App\Modules\Auth\AuthSessionInvalidator;
-use App\Modules\Auth\FirebaseJwtTokenService;
 use App\Modules\Auth\InvalidCredentialsException;
+use App\Modules\Auth\LcobucciJwtTokenService;
 use App\Modules\Auth\LoginService;
 use App\Modules\Auth\Otp\LogOtpDelivery;
 use App\Modules\Auth\Otp\OtpDeliveryInterface;
@@ -53,7 +53,7 @@ it('rejects legacy sessions with NULL absolute_expires_at in strict mode on both
     $rbac->syncUserRoles($user->id, ['user']);
 
     $strictRepo = new InMemoryRefreshTokenRepository($users, requireAbsoluteExpiry: true);
-    $tokens = new FirebaseJwtTokenService(str_repeat('a', 64));
+    $tokens = new LcobucciJwtTokenService(str_repeat('a', 64));
     $service = new RefreshTokenService(
         refreshTokens: $strictRepo,
         credentialsProvider: $users,
@@ -113,7 +113,7 @@ it('binds OTP challenges to user_id and invalidates pending OTPs upon email reas
     };
 
     $otpService = new OtpService($otps, $delivery, $hasher, new NullLogger(), enabled: true);
-    $refreshService = new RefreshTokenService($refreshRepo, $users, $rbac, new FirebaseJwtTokenService(str_repeat('b', 64)), new NullLogger(), otps: $otps);
+    $refreshService = new RefreshTokenService($refreshRepo, $users, $rbac, new LcobucciJwtTokenService(str_repeat('b', 64)), new NullLogger(), otps: $otps);
     $turnstile = new class implements TurnstileVerifierInterface {
         public function verify(?string $token, ?string $remoteIp = null): void {}
     };
@@ -167,7 +167,7 @@ it('re-verifies credentials and reads fresh roles inside the locked user transac
     $rbac = new InMemoryRbacRepository();
     $rbac->seedDefaults();
     $refreshRepo = new InMemoryRefreshTokenRepository($mutatingCredentials);
-    $refreshService = new RefreshTokenService($refreshRepo, $mutatingCredentials, $rbac, new FirebaseJwtTokenService(str_repeat('c', 64)), new NullLogger());
+    $refreshService = new RefreshTokenService($refreshRepo, $mutatingCredentials, $rbac, new LcobucciJwtTokenService(str_repeat('c', 64)), new NullLogger());
     $otpService = new OtpService(new InMemoryOtpRepository(), new LogOtpDelivery(new NullLogger(), 'testing'), $hasher, new NullLogger(), enabled: false);
     $turnstile = new class implements TurnstileVerifierInterface {
         public function verify(?string $token, ?string $remoteIp = null): void {}

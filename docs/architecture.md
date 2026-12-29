@@ -10,11 +10,11 @@ Larapix is an independent, lightweight, API-first backend application starter bu
 
 | Layer | Packages / Tools | Purpose |
 | --- | --- | --- |
-| **Runtime** | PHP `^8.3` (local) / PHP `8.4` (Docker) | Strict typing, readonly classes, OPcache + JIT + preload |
+| **Runtime** | PHP `~8.4.29 \|\| ^8.5.14` (local) / PHP `8.5.14` Alpine & `8.4` (Docker) | Strict typing, readonly classes, OPcache + JIT + preload |
 | **DI & Events** | `illuminate/container`, `illuminate/events`, `illuminate/contracts` | Dependency injection, scoped bindings, application events |
 | **HTTP & Routing** | `illuminate/http`, `illuminate/routing`, `illuminate/pipeline`, `illuminate/validation`, `illuminate/translation` | Request/response, compiled route matching, middleware, `FormRequest` validation |
 | **Database** | `illuminate/database`, `illuminate/filesystem` | Lazy Eloquent ORM, Query Builder, native `Migrator`, driver-aware PostgreSQL schemas |
-| **Caching & Security** | `illuminate/cache`, `illuminate/hashing`, `illuminate/encryption`, `firebase/php-jwt` | File/Array cache, cache-backed rate limiting, Bcrypt, AES-256-CBC, session-bound JWT & refresh sessions |
+| **Caching & Security** | `illuminate/cache`, `illuminate/hashing`, `illuminate/encryption`, `lcobucci/jwt` | File/Array cache, cache-backed rate limiting, Bcrypt, AES-256-CBC, session-bound JWT & refresh sessions |
 | **Logging & Config** | `monolog/monolog`, `illuminate/config`, `vlucas/phpdotenv` | Structured daily/stderr logging, sensitive key redaction, `.env` loading |
 | **CLI** | `symfony/console` | Root `artisan` (`php artisan`, 21 commands) |
 | **Quality Assurance** | `pestphp/pest` (+ Pest Arch), `phpstan/phpstan` (Level 8), `laravel/pint` | Unit, Integration, Feature, Architecture, and Runtime tests + static analysis + PER/PSR-12 |

@@ -49,7 +49,7 @@ final class ConsoleKernel
 
     public function addCommand(Command $command): self
     {
-        $this->console->add($command);
+        $this->console->addCommand($command);
 
         return $this;
     }

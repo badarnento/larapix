@@ -41,7 +41,7 @@
 
 ## 3. Target Stack & Conventions
 
-- **PHP**: `^8.3` in `composer.json` (local baseline), PHP `8.4` in Docker images.
+- **PHP**: `~8.4.29 || ^8.5.14` in `composer.json` (local baseline), PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM in Docker images.
 - **Strict Typing**: `declare(strict_types=1);` in every PHP file; explicit parameter and return types; constructor property promotion; PER-CS2.0 via Laravel Pint.
 - **Namespaces**:
   - `Larapix\Core\` → `core/` (`Application`, `Console`, `Contracts`, `Database`, `Extension`, `Http`, `Module`, `Runtime`, `Services`)
@@ -51,7 +51,7 @@
   - `Tests\` → `tests/` (6 flat suites: `Unit`, `Integration`, `Feature`, `Architecture`, `Runtime`, `Fixtures`)
 - **CLI**: `symfony/console` via root `artisan` (`php artisan`, 21 commands).
 - **Database**: Lazy `illuminate/database` (Eloquent + Query Builder + native `Migrator`) with driver-aware `SchemaResolver` (`system`, `credentials`, `master` schemas on `pgsql`, transparent unqualified fallback on `sqlite`/`mysql`); PostgreSQL default in `.env.example` and Compose, SQLite opt-in locally and `:memory:` in `phpunit.xml`.
-- **Auth, Refresh Sessions & RBAC Starter**: `Auth` module with session-bound short-lived JWT (`firebase/php-jwt`, mandatory `exp`/`iat`/`iss`, optional `aud`, `AUTH_STATEFUL_ACCESS_TOKEN=true` enforced outside `local`/`testing`), DB-backed `credentials.refresh_sessions` + `credentials.refresh_token_history` (1 row/session, UUIDv7 `session_id`, in-place CAS rotation, strict `0s` replay revocation enforced outside `local`/`testing`, `AUTH_REFRESH_MAX_LIFETIME` ≥ 60s validated at bootstrap, atomic `AUTH_MAX_SESSIONS=2` eviction), configurable HttpOnly cookie transport (`AUTH_REFRESH_TRANSPORT=cookie|body|both`, default `cookie`) with Origin guards on cookie issuance (`/login`, `/verify-otp`) and consumption (`/refresh`, `/logout`), expired-Bearer + cookie `POST /logout`, opt-in `user_id`-bound 6-digit DB OTP (`credentials.auth_otps`) & Cloudflare Turnstile (both OFF by default), and RBAC (`role:` / `permission:` middleware + `credentials.{roles,permissions,role_permissions,user_roles}` with serialized last-admin locking).
+- **Auth, Refresh Sessions & RBAC Starter**: `Auth` module with session-bound short-lived JWT (`lcobucci/jwt`, mandatory `exp`/`iat`/`iss`, optional `aud`, `AUTH_STATEFUL_ACCESS_TOKEN=true` enforced outside `local`/`testing`), DB-backed `credentials.refresh_sessions` + `credentials.refresh_token_history` (1 row/session, UUIDv7 `session_id`, in-place CAS rotation, strict `0s` replay revocation enforced outside `local`/`testing`, `AUTH_REFRESH_MAX_LIFETIME` ≥ 60s validated at bootstrap, atomic `AUTH_MAX_SESSIONS=2` eviction), configurable HttpOnly cookie transport (`AUTH_REFRESH_TRANSPORT=cookie|body|both`, default `cookie`) with Origin guards on cookie issuance (`/login`, `/verify-otp`) and consumption (`/refresh`, `/logout`), expired-Bearer + cookie `POST /logout`, opt-in `user_id`-bound 6-digit DB OTP (`credentials.auth_otps`) & Cloudflare Turnstile (both OFF by default), and RBAC (`role:` / `permission:` middleware + `credentials.{roles,permissions,role_permissions,user_roles}` with serialized last-admin locking).
 - **QA Tools**: Pest (+ Pest Arch), PHPStan Level 8, Laravel Pint, GitHub Actions CI (`.github/workflows/ci.yml`).
 
 ---

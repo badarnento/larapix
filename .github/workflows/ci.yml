@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.3', '8.4']
+        php: ['8.4', '8.5']
 
     steps:
       - name: Checkout
@@ -23,7 +23,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_sqlite, pdo_pgsql, tokenizer, xml
+          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_sqlite, pdo_pgsql, sodium, tokenizer, xml
           coverage: none
 
       - name: Cache Composer packages
@@ -91,7 +91,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_pgsql, redis, tokenizer, xml
+          extensions: ctype, fileinfo, json, mbstring, openssl, pdo, pdo_pgsql, redis, sodium, tokenizer, xml
           coverage: none
 
       - name: Install dependencies

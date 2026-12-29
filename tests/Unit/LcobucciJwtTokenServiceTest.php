@@ -3,33 +3,48 @@
 declare(strict_types=1);
 
 use App\Modules\Auth\AuthIdentity;
-use App\Modules\Auth\FirebaseJwtTokenService;
 use App\Modules\Auth\InvalidTokenException;
-use Firebase\JWT\JWT;
+use App\Modules\Auth\LcobucciJwtTokenService;
+use Larapix\Core\Application\Uuid;
+use Lcobucci\JWT\Configuration;
+use Lcobucci\JWT\Encoding\ChainedFormatter;
+use Lcobucci\JWT\Signer\Hmac\Sha256;
+use Lcobucci\JWT\Signer\Key\InMemory;
+
+/**
+ * Helper to sign arbitrary test JWTs with lcobucci/jwt (including malformed/missing registered claims).
+ *
+ * @param  non-empty-string  $secret
+ */
+function signTestJwt(string $secret, callable $configure): string
+{
+    $config = Configuration::forSymmetricSigner(new Sha256(), InMemory::plainText($secret));
+    $builder = $configure($config->builder(ChainedFormatter::withUnixTimestampDates()));
+
+    return $builder->getToken($config->signer(), $config->signingKey())->toString();
+}
 
 it('rejects JWTs missing an expiration (exp) claim even when validly signed', function (): void {
     $secret = str_repeat('a', 32);
-    $service = new FirebaseJwtTokenService(secret: $secret, issuer: 'https://api.larapix.test');
+    $service = new LcobucciJwtTokenService(secret: $secret, issuer: 'https://api.larapix.test');
 
-    $tokenWithoutExp = JWT::encode([
-        'iss' => 'https://api.larapix.test',
-        'sub' => '1',
-        'iat' => time(),
-        'email' => 'alice@larapix.test',
-        'name' => 'Alice',
-    ], $secret, 'HS256');
+    $tokenWithoutExp = signTestJwt($secret, static fn($b) => $b
+        ->issuedBy('https://api.larapix.test')
+        ->relatedTo('1')
+        ->issuedAt(new DateTimeImmutable('now'))
+        ->withClaim('email', 'alice@larapix.test')
+        ->withClaim('name', 'Alice'));
 
     expect(static fn() => $service->verify($tokenWithoutExp))
         ->toThrow(InvalidTokenException::class, 'expiration (exp)');
 
-    $tokenWithoutIat = JWT::encode([
-        'iss' => 'https://api.larapix.test',
-        'sub' => '1',
-        'sid' => \Larapix\Core\Application\Uuid::generate(),
-        'exp' => time() + 300,
-        'email' => 'alice@larapix.test',
-        'name' => 'Alice',
-    ], $secret, 'HS256');
+    $tokenWithoutIat = signTestJwt($secret, static fn($b) => $b
+        ->issuedBy('https://api.larapix.test')
+        ->relatedTo('1')
+        ->expiresAt(new DateTimeImmutable('+300 seconds'))
+        ->withClaim('sid', Uuid::generate())
+        ->withClaim('email', 'alice@larapix.test')
+        ->withClaim('name', 'Alice'));
 
     expect(static fn() => $service->verify($tokenWithoutIat))
         ->toThrow(InvalidTokenException::class, 'issued-at (iat)')
@@ -38,8 +53,8 @@ it('rejects JWTs missing an expiration (exp) claim even when validly signed', fu
 
 it('rejects JWTs whose issuer (iss) does not match configured JWT_ISSUER', function (): void {
     $secret = str_repeat('b', 32);
-    $issuerA = new FirebaseJwtTokenService(secret: $secret, issuer: 'https://service-a.test');
-    $issuerB = new FirebaseJwtTokenService(secret: $secret, issuer: 'https://service-b.test');
+    $issuerA = new LcobucciJwtTokenService(secret: $secret, issuer: 'https://service-a.test');
+    $issuerB = new LcobucciJwtTokenService(secret: $secret, issuer: 'https://service-b.test');
 
     $issued = $issuerA->issue(new AuthIdentity(7, 'bob@larapix.test', 'Bob'));
 
@@ -49,17 +64,17 @@ it('rejects JWTs whose issuer (iss) does not match configured JWT_ISSUER', funct
 
 it('enforces optional JWT audience (aud) when configured while staying opt-in by default', function (): void {
     $secret = str_repeat('c', 32);
-    $serviceWithAud = new FirebaseJwtTokenService(
+    $serviceWithAud = new LcobucciJwtTokenService(
         secret: $secret,
         issuer: 'https://api.larapix.test',
         audience: 'larapix-mobile',
     );
-    $serviceWrongAud = new FirebaseJwtTokenService(
+    $serviceWrongAud = new LcobucciJwtTokenService(
         secret: $secret,
         issuer: 'https://api.larapix.test',
         audience: 'larapix-admin',
     );
-    $serviceNoAud = new FirebaseJwtTokenService(
+    $serviceNoAud = new LcobucciJwtTokenService(
         secret: $secret,
         issuer: 'https://api.larapix.test',
     );
@@ -82,15 +97,14 @@ it('enforces optional JWT audience (aud) when configured while staying opt-in by
         ->toThrow(InvalidTokenException::class, 'audience (aud)');
 
     // Multi-audience array containing expected audience succeeds
-    $multiAudToken = JWT::encode([
-        'iss' => 'https://api.larapix.test',
-        'aud' => ['other-service', 'larapix-mobile'],
-        'sub' => '10',
-        'iat' => time(),
-        'exp' => time() + 300,
-        'email' => 'carol@larapix.test',
-        'name' => 'Carol',
-    ], $secret, 'HS256');
+    $multiAudToken = signTestJwt($secret, static fn($b) => $b
+        ->issuedBy('https://api.larapix.test')
+        ->permittedFor('other-service', 'larapix-mobile')
+        ->relatedTo('10')
+        ->issuedAt(new DateTimeImmutable('now'))
+        ->expiresAt(new DateTimeImmutable('+300 seconds'))
+        ->withClaim('email', 'carol@larapix.test')
+        ->withClaim('name', 'Carol'));
     expect($serviceWithAud->verify($multiAudToken)->email)->toBe('carol@larapix.test');
 
     // Default audience=null ignores aud cleanly
@@ -99,25 +113,24 @@ it('enforces optional JWT audience (aud) when configured while staying opt-in by
 
 it('binds UUID sid claim and supports decodeSessionIgnoringExpiry for expired-Bearer logout', function (): void {
     $secret = str_repeat('d', 32);
-    $service = new FirebaseJwtTokenService(secret: $secret, issuer: 'https://api.larapix.test', audience: 'larapix-web');
-    $sid = \Larapix\Core\Application\Uuid::generate();
+    $service = new LcobucciJwtTokenService(secret: $secret, issuer: 'https://api.larapix.test', audience: 'larapix-web');
+    $sid = Uuid::generate();
 
     $issued = $service->issue(new AuthIdentity(42, 'dave@larapix.test', 'Dave'), $sid);
     $verified = $service->verify($issued->accessToken);
     expect($verified->claims['sid'])->toBe($sid);
 
     // Validly signed but expired token is rejected by verify(), yet accepted by decodeSessionIgnoringExpiry()
-    $expiredToken = JWT::encode([
-        'iss' => 'https://api.larapix.test',
-        'aud' => 'larapix-web',
-        'sub' => '42',
-        'sid' => $sid,
-        'iat' => time() - 3600,
-        'nbf' => time() - 3600,
-        'exp' => time() - 60,
-        'email' => 'dave@larapix.test',
-        'name' => 'Dave',
-    ], $secret, 'HS256');
+    $expiredToken = signTestJwt($secret, static fn($b) => $b
+        ->issuedBy('https://api.larapix.test')
+        ->permittedFor('larapix-web')
+        ->relatedTo('42')
+        ->issuedAt(new DateTimeImmutable('-3600 seconds'))
+        ->canOnlyBeUsedAfter(new DateTimeImmutable('-3600 seconds'))
+        ->expiresAt(new DateTimeImmutable('-60 seconds'))
+        ->withClaim('sid', $sid)
+        ->withClaim('email', 'dave@larapix.test')
+        ->withClaim('name', 'Dave'));
 
     expect(static fn() => $service->verify($expiredToken))
         ->toThrow(InvalidTokenException::class);
@@ -128,14 +141,13 @@ it('binds UUID sid claim and supports decodeSessionIgnoringExpiry for expired-Be
     ]);
 
     // Wrong signature or wrong issuer MUST still return null
-    $forged = JWT::encode([
-        'iss' => 'https://api.larapix.test',
-        'aud' => 'larapix-web',
-        'sub' => '42',
-        'sid' => $sid,
-        'iat' => time() - 3600,
-        'exp' => time() - 60,
-    ], str_repeat('z', 32), 'HS256');
+    $forged = signTestJwt(str_repeat('z', 32), static fn($b) => $b
+        ->issuedBy('https://api.larapix.test')
+        ->permittedFor('larapix-web')
+        ->relatedTo('42')
+        ->issuedAt(new DateTimeImmutable('-3600 seconds'))
+        ->expiresAt(new DateTimeImmutable('-60 seconds'))
+        ->withClaim('sid', $sid));
 
     expect($service->decodeSessionIgnoringExpiry($forged))->toBeNull();
 });

@@ -6,9 +6,9 @@ This guide gets a local Larapix backend running in minutes and summarizes every 
 
 ## 1. Prerequisites
 
-- **PHP 8.3+** (verified on PHP `8.3.37` and PHP `8.4` Docker images)
+- **PHP 8.4+** (`~8.4.29 || ^8.5.14`, verified on PHP `8.4.29`, PHP `8.5.14`, and `dunglas/frankenphp:1-php8.5.14-alpine` Docker images)
 - **Composer 2**
-- Required PHP extensions: `ctype`, `fileinfo`, `json`, `mbstring`, `openssl`, `pdo`, `tokenizer`, `xml`
+- Required PHP extensions: `ctype`, `fileinfo`, `json`, `mbstring`, `openssl`, `pdo`, `sodium`, `tokenizer`, `xml`
 - Database PDO driver: `pdo_pgsql` for PostgreSQL (default); optional `pdo_sqlite` for opt-in local SQLite or direct SQLite PDO tests, or `pdo_mysql` for MySQL.
 - Optional: **Docker** & **Docker Compose** (for PostgreSQL, Redis, FrankenPHP Worker, or PHP-FPM + Nginx)
 
@@ -98,6 +98,6 @@ If you already know Laravel, the mental model is 90% identical. Only these diffe
 | **Database & Eloquent** | `DB::` / `Schema::` facades | Lazy `DatabaseManager` (`$this->database->boot()`), `$this->schema()` & `$this->table()` in `Migration`, `UsesSchema` trait on Models |
 | **Migrations** | `Illuminate\Database\Migrations\Migration` | `Larapix\Core\Database\Migration` (driver-aware `credentials.*`, `master.*`, `system.migrations` on PostgreSQL; unqualified on SQLite/MySQL) |
 | **JSON Responses** | `response()->json(...)` | `ApiResponse::success()`, `created()`, `paginated()`, `noContent()`, `error()`, `raw()` |
-| **Auth** | Sanctum / Passport | Pure-PHP session-bound JWT (`firebase/php-jwt`) + HttpOnly cookie refresh sessions (`credentials.refresh_sessions` + `credentials.refresh_token_history`, in-place CAS rotation, strict `0s` replay revocation, bounded absolute expiry, `AUTH_MAX_SESSIONS=2`) + Origin guards + optional `user_id`-bound OTP/Turnstile + RBAC (`role:`, `permission:`) |
+| **Auth** | Sanctum / Passport | Pure-PHP session-bound JWT (`lcobucci/jwt`) + HttpOnly cookie refresh sessions (`credentials.refresh_sessions` + `credentials.refresh_token_history`, in-place CAS rotation, strict `0s` replay revocation, bounded absolute expiry, `AUTH_MAX_SESSIONS=2`) + Origin guards + optional `user_id`-bound OTP/Turnstile + RBAC (`role:`, `permission:`) |
 | **Feature Scope** | Blade, Vite, Sessions, Cookies loaded by default | API-only; 4 backend extensions (`scheduler`, `filesystem`, `queue`, `redis`) are OFF by default |
 | **Worker Safety** | Requires Laravel Octane | Built into `HttpKernel::terminate()` + `ResettableRegistry` + `FrankenPhpWorkerRuntime` |

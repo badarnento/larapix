@@ -45,7 +45,7 @@ final class AuthServiceProvider extends ServiceProvider
             $rawSecret = $config->get('auth.jwt.secret');
             $rawAudience = $config->get('auth.jwt.audience');
 
-            return new FirebaseJwtTokenService(
+            return new LcobucciJwtTokenService(
                 secret: is_string($rawSecret) ? $rawSecret : null,
                 algorithm: $config->string('auth.jwt.algorithm', 'HS256'),
                 ttlSeconds: $config->int('auth.jwt.ttl', 900),
@@ -269,7 +269,7 @@ final class AuthServiceProvider extends ServiceProvider
         }
 
         $tokenIssuer = $app->container()->make(TokenIssuerInterface::class);
-        if ($tokenIssuer instanceof FirebaseJwtTokenService) {
+        if ($tokenIssuer instanceof LcobucciJwtTokenService) {
             $tokenIssuer->validateConfiguration(
                 requireSecret: $isStrictEnv && $app->runtimeMode() === RuntimeMode::Http,
             );

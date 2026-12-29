@@ -26,8 +26,14 @@ arch('application modules never use Laravel Foundation or static facades')
         'Illuminate\Support\Facades',
     ]);
 
+$moduleHttpLayers = ['App\Modules\*\Http'];
+
+if ((glob(dirname(__DIR__, 2) . '/app/Modules/*/Presentation', GLOB_ONLYDIR) ?: []) !== []) {
+    $moduleHttpLayers[] = 'App\Modules\*\Presentation';
+}
+
 arch('module HTTP layers never depend directly on Eloquent models or query builders')
-    ->expect(['App\Modules\*\Http', 'App\Modules\*\Presentation'])
+    ->expect($moduleHttpLayers)
     ->not->toUse([
         'Illuminate\Database\Eloquent\Model',
         'Illuminate\Database\Eloquent\Builder',

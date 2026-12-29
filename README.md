@@ -59,10 +59,10 @@ Run `php scripts/benchmark.php` for CLI boot/dispatch timings, or `scripts/http-
 
 ## Technology Stack
 
-- **PHP**: `^8.3` host baseline, PHP `8.4` Docker images
-- **Core Packages**: Individual `illuminate/*` (`^13.49`), `monolog/monolog` (`^3.14`), `symfony/console` (`^7.4`), `vlucas/phpdotenv` (`^5.8`), `firebase/php-jwt` (`^7.3`)
-- **Quality & Testing**: `pestphp/pest` (`^4.7` + Pest Arch), `phpstan/phpstan` (`^2.4`, Level 8), `laravel/pint` (`^1.33`)
-- **Deployment**: Multi-stage Dockerfiles (`dunglas/frankenphp:1-php8.4-bookworm`, `php:8.4-fpm-bookworm`), `nginx:1.28-alpine`, Docker Compose profiles
+- **PHP**: `~8.4.29 || ^8.5.14` host baseline, PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM Docker images
+- **Core Packages**: Individual `illuminate/*` (`^13.49`), `lcobucci/jwt` (`^5.7`), `monolog/monolog` (`^3.14`), `symfony/console` (`^8.2`), `vlucas/phpdotenv` (`^5.8`)
+- **Quality & Testing**: `pestphp/pest` (`^5.5` + Pest Arch), `phpstan/phpstan` (`^2.4`, Level 8), `laravel/pint` (`^1.33`)
+- **Deployment**: Multi-stage Dockerfiles (`dunglas/frankenphp:1-php8.5.14-alpine`, `php:8.4-fpm-bookworm`), `nginx:1.28-alpine`, Docker Compose profiles
 
 ---
 

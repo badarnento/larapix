@@ -76,6 +76,6 @@ composer test      # vendor/bin/pest
 ## 4. Continuous Integration (`.github/workflows/ci.yml`)
 
 Every push and pull request runs 3 GitHub Actions jobs:
-1. **`qa`**: PHP `8.3` & `8.4` matrix (`pdo_sqlite`, `pdo_pgsql`) executing `composer qa` and verifying the opt-in SQLite setup workflow (`composer setup`, `migrate`, `db:seed`).
+1. **`qa`**: PHP `8.4` & `8.5` matrix (`pdo_sqlite`, `pdo_pgsql`) executing `composer qa` and verifying the opt-in SQLite setup workflow (`composer setup`, `migrate`, `db:seed`).
 2. **`postgres-migrations`** (`Integration (PostgreSQL & Redis)`): Live `postgres:17-alpine` + authenticated `redis:7-alpine` executing live Redis client/Lua rate-limiter integration tests, `migrate`, `migrate:status`, `db:seed`, `auth:create-admin`, `auth:prune-tokens --days=0`, and `migrate:rollback` (verifying external tables survive rollback).
 3. **`docker-build`**: Validates base and production Compose security invariants (fail-closed `CORS_ALLOWED_ORIGINS`, required secrets, Redis empty-password startup refusal, network isolation), builds all 3 `docker/Dockerfile` targets (`frankenphp`, `php-fpm`, `nginx`), runs a FrankenPHP Worker + PostgreSQL readiness smoke test (`/app/public/worker.php`, `/index.php` `404`, zero restarts), and runs a fresh-volume PHP-FPM + Nginx Unix-socket + PostgreSQL cold-start smoke test (zero port `9000` listeners, `660` socket, `200 /api/v1/health/ready`, `404 /worker.php`, `404 /.env`).

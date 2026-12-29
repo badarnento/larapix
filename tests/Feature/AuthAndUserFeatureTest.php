@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Auth\AuthIdentity;
-use App\Modules\Auth\FirebaseJwtTokenService;
+use App\Modules\Auth\LcobucciJwtTokenService;
 use App\Modules\Auth\Otp\LogOtpDelivery;
 use App\Modules\Auth\Otp\OtpDeliveryInterface;
 use App\Modules\Auth\Otp\OtpRepositoryInterface;
@@ -14,7 +14,6 @@ use App\Modules\Auth\RefreshTokens\RefreshTokenRepositoryInterface;
 use App\Modules\Auth\UserCredentialsProviderInterface;
 use App\Modules\User\UserRepositoryInterface;
 use Database\Seeders\DatabaseSeeder;
-use Firebase\JWT\JWT;
 use Larapix\Core\Application\Application;
 use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Application\RuntimeMode;
@@ -24,6 +23,10 @@ use Larapix\Core\Database\MigrationRunner;
 use Larapix\Core\Database\SeederRunner;
 use Larapix\Core\Http\HttpKernel;
 use Larapix\Core\Http\Request;
+use Lcobucci\JWT\Configuration;
+use Lcobucci\JWT\Encoding\ChainedFormatter;
+use Lcobucci\JWT\Signer\Hmac\Sha256;
+use Lcobucci\JWT\Signer\Key\InMemory;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
@@ -430,16 +433,18 @@ it('rotates refresh cookies in-place, honors local/testing opt-in reuse grace wi
     $secret = (string) $app->config()->get('auth.jwt.secret');
     $issuer = $app->config()->string('auth.jwt.issuer', 'larapix');
     $expiredSid = \Larapix\Core\Application\Uuid::generate();
-    $expiredBearer = JWT::encode([
-        'iss' => $issuer,
-        'sub' => (string) $aliceId,
-        'sid' => $expiredSid,
-        'iat' => time() - 3600,
-        'nbf' => time() - 3600,
-        'exp' => time() - 30,
-        'email' => 'alice-refresh@example.com',
-        'name' => 'Alice Refresh',
-    ], $secret, 'HS256');
+    $jwtConfig = Configuration::forSymmetricSigner(new Sha256(), InMemory::plainText($secret));
+    $expiredBearer = $jwtConfig->builder(ChainedFormatter::withUnixTimestampDates())
+        ->issuedBy($issuer)
+        ->relatedTo((string) $aliceId)
+        ->issuedAt(new DateTimeImmutable('-3600 seconds'))
+        ->canOnlyBeUsedAfter(new DateTimeImmutable('-3600 seconds'))
+        ->expiresAt(new DateTimeImmutable('-30 seconds'))
+        ->withClaim('sid', $expiredSid)
+        ->withClaim('email', 'alice-refresh@example.com')
+        ->withClaim('name', 'Alice Refresh')
+        ->getToken($jwtConfig->signer(), $jwtConfig->signingKey())
+        ->toString();
     $expiredRt = bin2hex(random_bytes(32));
     $app->container()->make(RefreshTokenRepositoryInterface::class)->create(
         userId: $aliceId,
@@ -737,7 +742,7 @@ it('fails fast during boot when Auth is enabled without a UserCredentialsProvide
 });
 
 it('fails closed when JWT_SECRET is missing or shorter than 32 characters', function (): void {
-    $service = new FirebaseJwtTokenService(secret: 'too-short');
+    $service = new LcobucciJwtTokenService(secret: 'too-short');
 
     expect(static fn() => $service->issue(new AuthIdentity(1, 'a@b.c', 'A')))
         ->toThrow(ConfigurationException::class, 'at least 32 characters');

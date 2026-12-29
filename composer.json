@@ -13,8 +13,7 @@
         "microservices"
     ],
     "require": {
-        "php": "~8.3.38 || ~8.4.29 || ^8.5.14",
-        "firebase/php-jwt": "^7.3",
+        "php": "~8.4.29 || ^8.5.14",
         "illuminate/cache": "^13.49",
         "illuminate/config": "^13.49",
         "illuminate/container": "^13.49",
@@ -30,8 +29,9 @@
         "illuminate/support": "^13.49",
         "illuminate/translation": "^13.49",
         "illuminate/validation": "^13.49",
+        "lcobucci/jwt": "^5.7",
         "monolog/monolog": "^3.14",
-        "symfony/console": "^7.4",
+        "symfony/console": "^8.2",
         "vlucas/phpdotenv": "^5.8"
     },
     "suggest": {
@@ -79,7 +79,7 @@
     "prefer-stable": true,
     "require-dev": {
         "laravel/pint": "^1.33",
-        "pestphp/pest": "^4.7",
+        "pestphp/pest": "^5.5",
         "phpstan/phpstan": "^2.4"
     }
 }

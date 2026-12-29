@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Modules\Auth\FirebaseJwtTokenService;
+use App\Modules\Auth\LcobucciJwtTokenService;
 use App\Modules\Auth\Otp\OtpRepositoryInterface;
 use App\Modules\Auth\Rbac\RbacService;
 use App\Modules\Auth\RbacRepositoryInterface;
@@ -639,13 +639,13 @@ it('fails closed across non-local environments, enforces RFC 7518 JWT key length
     }
 
     // RFC 7518 minimum key lengths per HMAC algorithm
-    expect(static fn() => (new FirebaseJwtTokenService(str_repeat('a', 31), 'HS256'))->validateConfiguration())
+    expect(static fn() => (new LcobucciJwtTokenService(str_repeat('a', 31), 'HS256'))->validateConfiguration())
         ->toThrow(ConfigurationException::class, '32');
-    expect(static fn() => (new FirebaseJwtTokenService(str_repeat('a', 47), 'HS384'))->validateConfiguration())
+    expect(static fn() => (new LcobucciJwtTokenService(str_repeat('a', 47), 'HS384'))->validateConfiguration())
         ->toThrow(ConfigurationException::class, '48');
-    expect(static fn() => (new FirebaseJwtTokenService(str_repeat('a', 63), 'HS512'))->validateConfiguration())
+    expect(static fn() => (new LcobucciJwtTokenService(str_repeat('a', 63), 'HS512'))->validateConfiguration())
         ->toThrow(ConfigurationException::class, '64');
-    (new FirebaseJwtTokenService(str_repeat('a', 64), 'HS512'))->validateConfiguration();
+    (new LcobucciJwtTokenService(str_repeat('a', 64), 'HS512'))->validateConfiguration();
 
     // EnvFileWriter creates .env with 0600 permissions
     $tempEnvDir = sys_get_temp_dir() . '/larapix-env-perm-' . bin2hex(random_bytes(4));
@@ -959,7 +959,7 @@ it('enforces strict 0s refresh replay default, accurate absolute lifetime < idle
         refreshTokens: $directRefreshRepo,
         credentialsProvider: $directUsers,
         rbac: $directRbac,
-        tokens: new FirebaseJwtTokenService(str_repeat('c', 64)),
+        tokens: new LcobucciJwtTokenService(str_repeat('c', 64)),
         logger: new NullLogger(),
         ttlSeconds: 3600,
         maxLifetimeSeconds: 30,
