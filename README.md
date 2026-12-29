@@ -194,6 +194,7 @@ php artisan test --testsuite=Architecture
 - [HTTP Runtimes & Performance Baseline](docs/runtimes.md)
 - [Docker & Production Deployment](docs/deployment.md)
 - [Security, JWT, Refresh Tokens & RBAC](docs/security.md)
+- [Built-In AuditTrails Module](docs/audit-trails.md)
 - [Development, CLI Commands, Testing & CI](docs/development.md)
 
 ---

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Larapix\Core\Database;
 
 use Closure;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Capsule\Manager as CapsuleManager;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
@@ -73,6 +74,11 @@ final class DatabaseManager implements ResettableInterface, TransactionManagerIn
         }
 
         $capsule->getDatabaseManager()->setDefaultConnection($defaultConnection);
+
+        if ($this->container->has(Dispatcher::class)) {
+            $capsule->setEventDispatcher($this->container->make(Dispatcher::class));
+        }
+
         $capsule->bootEloquent();
 
         $this->capsule = $capsule;

@@ -21,6 +21,7 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         'users.write' => ['name' => 'Write Users', 'description' => 'Update user profiles and status'],
         'users.delete' => ['name' => 'Delete Users', 'description' => 'Delete user records'],
         'roles.manage' => ['name' => 'Manage Roles', 'description' => 'View roles and assign user roles'],
+        'audit_trails.read' => ['name' => 'Read Audit Trails', 'description' => 'View append-only audit trail history'],
     ];
 
     /** @var array<string, array{name: string, description: string, permissions: list<string>}> */
@@ -28,7 +29,7 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         'admin' => [
             'name' => 'Administrator',
             'description' => 'Full starter API administrative access',
-            'permissions' => ['users.read', 'users.write', 'users.delete', 'roles.manage'],
+            'permissions' => ['users.read', 'users.write', 'users.delete', 'roles.manage', 'audit_trails.read'],
         ],
         'user' => [
             'name' => 'Standard User',

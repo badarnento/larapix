@@ -227,7 +227,7 @@ final class SchemaResolver
         }
     }
 
-    private static function validateIdentifier(string $identifier): string
+    public static function validateIdentifier(string $identifier): string
     {
         $trimmed = trim($identifier);
 

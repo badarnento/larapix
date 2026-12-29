@@ -53,6 +53,7 @@ final class DatabaseServiceProvider extends ServiceProvider
                 migrationsPath: $app->basePath('database/migrations'),
                 migrationsTable: $config->string('database.migrations', 'migrations'),
                 schemas: $container->make(SchemaResolver::class),
+                config: $config,
             );
         });
 

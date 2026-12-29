@@ -9,6 +9,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\DatabaseMigrationRepository;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
+use Larapix\Core\Contracts\ConfigInterface;
 use Larapix\Core\Contracts\MigrationRunnerInterface;
 use RuntimeException;
 
@@ -34,6 +35,7 @@ final class MigrationRunner implements MigrationRunnerInterface
         private readonly string $migrationsTable = 'migrations',
         private readonly ?SchemaResolver $schemas = null,
         private readonly int $lockTimeoutSeconds = 15,
+        private readonly ?ConfigInterface $config = null,
     ) {}
 
     /**
@@ -42,7 +44,7 @@ final class MigrationRunner implements MigrationRunnerInterface
      */
     public function migrate(?array $paths = null): array
     {
-        return $this->withMigrationLock(function () use ($paths): array {
+        return Migration::withConfig($this->config, fn(): array => $this->withMigrationLock(function () use ($paths): array {
             $migrator = $this->migrator();
             $this->ensureRepositoryExists();
 
@@ -50,7 +52,7 @@ final class MigrationRunner implements MigrationRunnerInterface
             $migrated = $migrator->run($targetPaths);
 
             return array_values($migrated);
-        });
+        }));
     }
 
     /**
@@ -59,7 +61,7 @@ final class MigrationRunner implements MigrationRunnerInterface
      */
     public function rollback(int $steps = 0, ?array $paths = null): array
     {
-        return $this->withMigrationLock(function () use ($steps, $paths): array {
+        return Migration::withConfig($this->config, fn(): array => $this->withMigrationLock(function () use ($steps, $paths): array {
             $migrator = $this->migrator();
 
             if (! $this->repository()->repositoryExists()) {
@@ -71,7 +73,7 @@ final class MigrationRunner implements MigrationRunnerInterface
             $rolledBack = $migrator->rollback($targetPaths, $options);
 
             return array_values($rolledBack);
-        });
+        }));
     }
 
     /**

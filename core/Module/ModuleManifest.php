@@ -8,9 +8,19 @@ use Larapix\Core\Contracts\ServiceProviderInterface;
 
 final readonly class ModuleManifest
 {
+    /** @var list<string> */
+    public const ALLOWED_AUDIT_EVENTS = [
+        'created',
+        'updated',
+        'deleted',
+        'restored',
+    ];
+
     /**
      * @param  list<string>  $dependencies
      * @param  list<class-string<ServiceProviderInterface>>  $providers
+     * @param  list<string>  $auditEvents
+     * @param  list<string>  $auditExclude
      */
     public function __construct(
         public string $name,
@@ -21,6 +31,9 @@ final readonly class ModuleManifest
         public ?string $routes,
         public ?string $config,
         public string $basePath,
+        public bool $allowAuditTrail = false,
+        public array $auditEvents = [],
+        public array $auditExclude = [],
     ) {}
 
     /**
@@ -97,6 +110,72 @@ final readonly class ModuleManifest
             throw ModuleException::invalidManifest($sourceLabel, 'Field "config" must be a file path string or null.');
         }
 
+        $allowAuditTrail = $data['allow_audit_trail'] ?? false;
+
+        if (! is_bool($allowAuditTrail)) {
+            throw ModuleException::invalidManifest($sourceLabel, 'Field "allow_audit_trail" must be a boolean.');
+        }
+
+        if ($name === 'audit_trails' && $allowAuditTrail) {
+            throw ModuleException::invalidManifest(
+                $sourceLabel,
+                'The "audit_trails" module must never enable "allow_audit_trail".',
+            );
+        }
+
+        $hasExplicitAuditEvents = array_key_exists('audit_events', $data);
+        $rawAuditEvents = $hasExplicitAuditEvents
+            ? $data['audit_events']
+            : ($allowAuditTrail ? self::ALLOWED_AUDIT_EVENTS : []);
+
+        if (! is_array($rawAuditEvents) || ! array_is_list($rawAuditEvents)) {
+            throw ModuleException::invalidManifest($sourceLabel, 'Field "audit_events" must be a list of allowed event names.');
+        }
+
+        $auditEvents = [];
+
+        foreach ($rawAuditEvents as $event) {
+            if (! is_string($event) || trim($event) === '') {
+                throw ModuleException::invalidManifest($sourceLabel, 'Each entry in "audit_events" must be a non-empty string.');
+            }
+
+            $normalizedEvent = strtolower(trim($event));
+
+            if (! in_array($normalizedEvent, self::ALLOWED_AUDIT_EVENTS, true)) {
+                throw ModuleException::invalidManifest(
+                    $sourceLabel,
+                    sprintf(
+                        'Unsupported audit event "%s". Allowed events: %s.',
+                        $event,
+                        implode(', ', self::ALLOWED_AUDIT_EVENTS),
+                    ),
+                );
+            }
+
+            $auditEvents[] = $normalizedEvent;
+        }
+
+        if (! $hasExplicitAuditEvents && ! $allowAuditTrail) {
+            $auditEvents = [];
+        }
+
+        $hasExplicitAuditExclude = array_key_exists('audit_exclude', $data);
+        $rawAuditExclude = $hasExplicitAuditExclude ? $data['audit_exclude'] : [];
+
+        if (! is_array($rawAuditExclude) || ! array_is_list($rawAuditExclude)) {
+            throw ModuleException::invalidManifest($sourceLabel, 'Field "audit_exclude" must be a list of attribute names.');
+        }
+
+        $auditExclude = [];
+
+        foreach ($rawAuditExclude as $attribute) {
+            if (! is_string($attribute) || trim($attribute) === '') {
+                throw ModuleException::invalidManifest($sourceLabel, 'Each entry in "audit_exclude" must be a non-empty string.');
+            }
+
+            $auditExclude[] = strtolower(trim($attribute));
+        }
+
         return new self(
             name: $name,
             version: $version,
@@ -106,7 +185,18 @@ final readonly class ModuleManifest
             routes: $routes,
             config: $config,
             basePath: rtrim($basePath, '/'),
+            allowAuditTrail: $allowAuditTrail,
+            auditEvents: array_values(array_unique($auditEvents)),
+            auditExclude: array_values(array_unique($auditExclude)),
         );
+    }
+
+    public function allowsAuditEvent(string $event): bool
+    {
+        return $this->enabled
+            && $this->allowAuditTrail
+            && $this->name !== 'audit_trails'
+            && in_array(strtolower(trim($event)), $this->auditEvents, true);
     }
 
     /**
@@ -123,6 +213,9 @@ final readonly class ModuleManifest
             'routes' => $this->routes,
             'config' => $this->config,
             'base_path' => $this->basePath,
+            'allow_audit_trail' => $this->allowAuditTrail,
+            'audit_events' => $this->auditEvents,
+            'audit_exclude' => $this->auditExclude,
         ];
     }
 }

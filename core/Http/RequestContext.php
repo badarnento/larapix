@@ -23,6 +23,10 @@ final class RequestContext implements ResettableInterface
 
     private ?AuthenticatableInterface $user = null;
 
+    private ?string $ipAddress = null;
+
+    private ?string $userAgent = null;
+
     /** @var array<string, mixed> */
     private array $attributes = [];
 
@@ -39,7 +43,25 @@ final class RequestContext implements ResettableInterface
             : Uuid::generate();
         $this->startedAtHrTime = hrtime(true);
         $this->user = null;
+        $this->ipAddress = null;
+        $this->userAgent = null;
         $this->attributes = [];
+    }
+
+    public function setClientMetadata(?string $ipAddress, ?string $userAgent): void
+    {
+        $this->ipAddress = $ipAddress !== null && trim($ipAddress) !== '' ? trim($ipAddress) : null;
+        $this->userAgent = $userAgent !== null && trim($userAgent) !== '' ? mb_substr(trim($userAgent), 0, 512) : null;
+    }
+
+    public function ipAddress(): ?string
+    {
+        return $this->ipAddress;
+    }
+
+    public function userAgent(): ?string
+    {
+        return $this->userAgent;
     }
 
     public function requestId(): string
@@ -85,6 +107,8 @@ final class RequestContext implements ResettableInterface
         $this->requestId = Uuid::generate();
         $this->startedAtHrTime = hrtime(true);
         $this->user = null;
+        $this->ipAddress = null;
+        $this->userAgent = null;
         $this->attributes = [];
     }
 }

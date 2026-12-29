@@ -8,4 +8,5 @@ return [
     $basePath . '/app/Modules/Health/module.php',
     $basePath . '/app/Modules/Auth/module.php',
     $basePath . '/app/Modules/User/module.php',
+    $basePath . '/app/Modules/AuditTrails/module.php',
 ];

@@ -129,7 +129,14 @@ final class EloquentUserRepository implements UserCredentialsProviderInterface, 
     {
         $this->database->boot();
 
-        return UserModel::query()->whereKey($id)->delete() > 0;
+        /** @var UserModel|null $model */
+        $model = UserModel::query()->find($id);
+
+        if ($model === null) {
+            return false;
+        }
+
+        return (bool) $model->delete();
     }
 
     public function findCredentialsByEmail(string $email): ?UserCredentials

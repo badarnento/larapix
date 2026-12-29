@@ -65,4 +65,5 @@
 - [docs/runtimes.md](docs/runtimes.md)
 - [docs/deployment.md](docs/deployment.md)
 - [docs/security.md](docs/security.md)
+- [docs/audit-trails.md](docs/audit-trails.md)
 - [docs/development.md](docs/development.md)

@@ -4,7 +4,7 @@
 
 ## 1. CLI Commands (`php artisan`)
 
-Larapix provides **21 Symfony Console commands** (19 built-in + `auth:create-admin` and `auth:prune-tokens` registered in [routes/console.php](../routes/console.php)):
+Larapix provides **25 Symfony Console commands** (19 built-in + 2 Auth commands + 4 AuditTrails commands registered in [routes/console.php](../routes/console.php)):
 
 | Command | Purpose |
 | --- | --- |
@@ -26,6 +26,10 @@ Larapix provides **21 Symfony Console commands** (19 built-in + `auth:create-adm
 | `php artisan db:seed [--class=]` | Seed default RBAC roles & permissions (no hardcoded credentials) |
 | `php artisan auth:create-admin --email= [--name=] [--password=]` | Explicitly provision an admin user (refuses to modify or elevate existing accounts) |
 | `php artisan auth:prune-tokens [--days=30]` | Delete expired and revoked refresh tokens older than the retention window |
+| `php artisan audit:work [--once] [--batch=<N>] [--connection=]` | Process pending transactional `audit_outbox` events asynchronously into append-only `audit_trails` |
+| `php artisan audit:failed [--limit=50] [--connection=]` | Inspect failed audit outbox events awaiting review or retry |
+| `php artisan audit:retry [--id= \| --all] [--connection=]` | Re-queue failed audit outbox events for retry |
+| `php artisan audit:prune [--days=90] [--outbox-days=7] [--connection=]` | Prune expired `audit_trails` and completed `audit_outbox` rows |
 | `php artisan optimize` | Compile `config.php`, `modules.php`, and `routes.php` caches |
 | `php artisan cache:clear` | Clear compiled framework caches and file-cache entries |
 | `php artisan test [--testsuite=]` | Run Pest test suites |
@@ -69,7 +73,7 @@ composer test      # vendor/bin/pest
 | **Architecture** | `tests/Architecture/` | Pest Arch rules enforcing strict types, core independence, thin HTTP layers, cross-module isolation, and extension driver boundaries |
 | **Runtime** | `tests/Runtime/` | Multi-runtime equivalence across Built-in, FrankenPHP Worker, and PHP-FPM, plus worker recycling, scoped reset, and `public/worker.php` exit code propagation |
 
-> **SQLite & Redis Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`) and `RATE_LIMIT_STORE=memory`. Hosts without `ext-pdo_sqlite` automatically skip the 3 direct SQLite PDO integration tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. The live Redis integration test runs when `ext-redis` is loaded and `LARAPIX_TEST_REDIS=1` is set against a running Redis server.
+> **SQLite & Redis Note**: [phpunit.xml](../phpunit.xml) configures `DB_CONNECTION=sqlite` (`:memory:`) and `RATE_LIMIT_STORE=memory`. Hosts without `ext-pdo_sqlite` automatically skip the direct SQLite PDO database integration tests (3 integration tests) and SQLite-backed `AuditTrails` feature tests while running all other feature/unit/architecture/runtime tests via in-memory fixtures. The live Redis integration test runs when `ext-redis` is loaded and `LARAPIX_TEST_REDIS=1` is set against a running Redis server.
 
 ---
 

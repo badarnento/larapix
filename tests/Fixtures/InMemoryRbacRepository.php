@@ -76,7 +76,7 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
     /**
      * @var list<string>
      */
-    private array $knownPermissions = ['roles.manage', 'users.delete', 'users.read', 'users.write'];
+    private array $knownPermissions = ['audit_trails.read', 'roles.manage', 'users.delete', 'users.read', 'users.write'];
 
     public function findMissingPermissions(array $slugs): array
     {
@@ -186,7 +186,7 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
                 slug: 'admin',
                 description: 'Full starter API administrative access',
                 isActive: true,
-                permissions: ['roles.manage', 'users.delete', 'users.read', 'users.write'],
+                permissions: ['audit_trails.read', 'roles.manage', 'users.delete', 'users.read', 'users.write'],
             ),
             'user' => new RoleDefinition(
                 id: 2,

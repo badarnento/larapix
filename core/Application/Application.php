@@ -434,12 +434,16 @@ final class Application implements ApplicationInterface
         $this->container->instance(RequestContext::class, $requestContext);
         $this->resettables->register($requestContext);
 
+        $this->container->singleton(EventDispatcher::class, function (): EventDispatcher {
+            return new EventDispatcher($this->container->underlying());
+        });
+
         $this->container->singleton(IlluminateEventDispatcher::class, function (): IlluminateEventDispatcher {
-            return new IlluminateEventDispatcher($this->container->underlying());
+            return $this->container->make(EventDispatcher::class);
         });
 
         $this->container->singleton(IlluminateEventDispatcherContract::class, function (): IlluminateEventDispatcherContract {
-            return $this->container->make(IlluminateEventDispatcher::class);
+            return $this->container->make(EventDispatcher::class);
         });
 
         $this->container->singleton(ValidatorFactory::class, static fn(): ValidatorFactory => new ValidatorFactory());

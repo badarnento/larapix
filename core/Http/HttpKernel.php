@@ -42,6 +42,7 @@ final class HttpKernel
 
         $incomingId = $request->headers->get('X-Request-Id');
         $this->context->initialize(is_string($incomingId) ? trim($incomingId) : null);
+        $this->context->setClientMetadata($request->ip(), $request->userAgent());
         $request->headers->set('X-Request-Id', $this->context->requestId());
 
         try {

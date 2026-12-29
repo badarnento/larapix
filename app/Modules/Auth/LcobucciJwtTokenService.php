@@ -54,8 +54,7 @@ final class LcobucciJwtTokenService implements TokenIssuerInterface
         private readonly ?string $audience = null,
         ?ClockInterface $clock = null,
     ) {
-        $this->clock = $clock ?? new readonly class implements ClockInterface
-        {
+        $this->clock = $clock ?? new readonly class implements ClockInterface {
             public function now(): DateTimeImmutable
             {
                 return new DateTimeImmutable('now');
