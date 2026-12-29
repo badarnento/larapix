@@ -69,6 +69,9 @@ services:
       context: .
       dockerfile: docker/Dockerfile
       target: frankenphp
+      args:
+        DB_DRIVER: ${DOCKER_DB_CONNECTION:-${DB_CONNECTION:-pgsql}}
+        INSTALL_REDIS: ${FEATURE_REDIS:-false}
     ports:
       - "127.0.0.1:${FRANKENPHP_PORT:-8410}:8080"
     environment:
@@ -90,6 +93,9 @@ services:
       context: .
       dockerfile: docker/Dockerfile
       target: php-fpm
+      args:
+        DB_DRIVER: ${DOCKER_DB_CONNECTION:-${DB_CONNECTION:-pgsql}}
+        INSTALL_REDIS: ${FEATURE_REDIS:-false}
     environment:
       <<: *app-env
       APP_URL: ${DOCKER_APP_URL:-http://127.0.0.1:${FPM_NGINX_PORT:-8420}}

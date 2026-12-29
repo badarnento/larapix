@@ -1,5 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
+# Build-time extension selection (aligned with DB_CONNECTION & FEATURE_REDIS in docker-compose.yml)
+#   DB_DRIVER:     pgsql (default) | mysql | mariadb | sqlite | all
+#   INSTALL_REDIS: false (default) | true
+ARG DB_DRIVER=pgsql
+ARG INSTALL_REDIS=false
+
 # ==============================================================================
 # Stage 1: Shared locked Composer production dependencies (cached across targets)
 # ==============================================================================
@@ -37,29 +43,58 @@ RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-int
 # Stage 3a: Compile native PHP extensions against exact FrankenPHP PHP 8.5.14 Alpine ABI
 # ==============================================================================
 FROM dunglas/frankenphp:1-php8.5.14-alpine AS frankenphp-ext-builder
+ARG DB_DRIVER=pgsql
+ARG INSTALL_REDIS=false
 RUN set -eux; \
+    DB_DRIVER_NORM="$(printf '%s' "$DB_DRIVER" | tr '[:upper:]' '[:lower:]')"; \
+    REDIS_NORM="$(printf '%s' "$INSTALL_REDIS" | tr '[:upper:]' '[:lower:]')"; \
+    DB_DEV_PKGS=""; \
+    DB_EXTS=""; \
+    case "$DB_DRIVER_NORM" in \
+        pgsql)         DB_DEV_PKGS="postgresql-dev"; DB_EXTS="pdo_pgsql" ;; \
+        mysql|mariadb) DB_EXTS="pdo_mysql" ;; \
+        sqlite)        DB_DEV_PKGS="sqlite-dev"; DB_EXTS="pdo_sqlite" ;; \
+        all)           DB_DEV_PKGS="postgresql-dev sqlite-dev"; DB_EXTS="pdo_pgsql pdo_mysql pdo_sqlite" ;; \
+        *) echo "Unsupported DB_DRIVER: $DB_DRIVER (allowed: pgsql, mysql, mariadb, sqlite, all)" >&2; exit 1 ;; \
+    esac; \
+    REDIS_DEV_PKGS=""; \
+    case "$REDIS_NORM" in \
+        true|1|yes|on)    REDIS_DEV_PKGS="linux-headers" ;; \
+        false|0|no|off|"") ;; \
+        *) echo "Unsupported INSTALL_REDIS: $INSTALL_REDIS (allowed: true, false)" >&2; exit 1 ;; \
+    esac; \
     apk add --no-cache \
         $PHPIZE_DEPS \
         libzip-dev \
-        linux-headers \
-        postgresql-dev \
-        sqlite-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql zip pcntl; \
-    pecl install redis < /dev/null; \
-    docker-php-ext-enable redis; \
+        $DB_DEV_PKGS \
+        $REDIS_DEV_PKGS; \
+    docker-php-ext-install -j"$(nproc)" $DB_EXTS zip pcntl; \
+    if [ -n "$REDIS_DEV_PKGS" ]; then \
+        pecl install redis < /dev/null; \
+        docker-php-ext-enable redis; \
+    fi; \
     rm -rf /tmp/pear
 
 # ==============================================================================
 # Stage 4a: Slim production FrankenPHP Alpine image (Persistent Worker Mode)
 # ==============================================================================
 FROM dunglas/frankenphp:1-php8.5.14-alpine AS frankenphp
+ARG DB_DRIVER=pgsql
 WORKDIR /app
 
 RUN set -eux; \
+    DB_DRIVER_NORM="$(printf '%s' "$DB_DRIVER" | tr '[:upper:]' '[:lower:]')"; \
+    DB_RUNTIME_PKGS=""; \
+    case "$DB_DRIVER_NORM" in \
+        pgsql)         DB_RUNTIME_PKGS="libpq" ;; \
+        mysql|mariadb) ;; \
+        sqlite)        DB_RUNTIME_PKGS="sqlite-libs" ;; \
+        all)           DB_RUNTIME_PKGS="libpq sqlite-libs" ;; \
+        *) echo "Unsupported DB_DRIVER: $DB_DRIVER (allowed: pgsql, mysql, mariadb, sqlite, all)" >&2; exit 1 ;; \
+    esac; \
     apk add --no-cache \
-        libpq \
         libzip \
-        sqlite-libs; \
+        $DB_RUNTIME_PKGS; \
     addgroup -g 1000 -S larapix; \
     adduser -u 1000 -G larapix -S -D -s /bin/sh larapix; \
     cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"; \
@@ -102,30 +137,54 @@ ENTRYPOINT ["/usr/local/bin/larapix-entrypoint"]
 # Stage 3b: Compile native PHP extensions against exact PHP-FPM 8.4 ABI
 # ==============================================================================
 FROM php:8.4-fpm-bookworm AS fpm-ext-builder
+ARG DB_DRIVER=pgsql
+ARG INSTALL_REDIS=false
 RUN set -eux; \
+    DB_DRIVER_NORM="$(printf '%s' "$DB_DRIVER" | tr '[:upper:]' '[:lower:]')"; \
+    REDIS_NORM="$(printf '%s' "$INSTALL_REDIS" | tr '[:upper:]' '[:lower:]')"; \
+    DB_DEV_PKGS=""; \
+    DB_EXTS=""; \
+    case "$DB_DRIVER_NORM" in \
+        pgsql)         DB_DEV_PKGS="libpq-dev"; DB_EXTS="pdo_pgsql" ;; \
+        mysql|mariadb) DB_EXTS="pdo_mysql" ;; \
+        sqlite)        DB_DEV_PKGS="libsqlite3-dev"; DB_EXTS="pdo_sqlite" ;; \
+        all)           DB_DEV_PKGS="libpq-dev libsqlite3-dev"; DB_EXTS="pdo_pgsql pdo_mysql pdo_sqlite" ;; \
+        *) echo "Unsupported DB_DRIVER: $DB_DRIVER (allowed: pgsql, mysql, mariadb, sqlite, all)" >&2; exit 1 ;; \
+    esac; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        libpq-dev \
-        libsqlite3-dev \
-        libzip-dev; \
-    docker-php-ext-install -j"$(nproc)" pdo_sqlite pdo_pgsql pdo_mysql opcache zip; \
-    pecl install redis; \
-    docker-php-ext-enable redis; \
+        libzip-dev \
+        $DB_DEV_PKGS; \
+    docker-php-ext-install -j"$(nproc)" $DB_EXTS opcache zip; \
+    case "$REDIS_NORM" in \
+        true|1|yes|on)    pecl install redis < /dev/null; docker-php-ext-enable redis ;; \
+        false|0|no|off|"") ;; \
+        *) echo "Unsupported INSTALL_REDIS: $INSTALL_REDIS (allowed: true, false)" >&2; exit 1 ;; \
+    esac; \
     rm -rf /var/lib/apt/lists/* /tmp/pear
 
 # ==============================================================================
 # Stage 4b: Slim production PHP-FPM image
 # ==============================================================================
 FROM php:8.4-fpm-bookworm AS php-fpm
+ARG DB_DRIVER=pgsql
 WORKDIR /app
 
 RUN set -eux; \
+    DB_DRIVER_NORM="$(printf '%s' "$DB_DRIVER" | tr '[:upper:]' '[:lower:]')"; \
+    DB_RUNTIME_PKGS=""; \
+    case "$DB_DRIVER_NORM" in \
+        pgsql)         DB_RUNTIME_PKGS="libpq5" ;; \
+        mysql|mariadb) ;; \
+        sqlite)        DB_RUNTIME_PKGS="libsqlite3-0" ;; \
+        all)           DB_RUNTIME_PKGS="libpq5 libsqlite3-0" ;; \
+        *) echo "Unsupported DB_DRIVER: $DB_DRIVER (allowed: pgsql, mysql, mariadb, sqlite, all)" >&2; exit 1 ;; \
+    esac; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         libfcgi-bin \
-        libpq5 \
-        libsqlite3-0 \
-        libzip4; \
+        libzip4 \
+        $DB_RUNTIME_PKGS; \
     rm -rf /var/lib/apt/lists/*; \
     groupadd -g 1000 larapix; \
     useradd -u 1000 -g larapix -m -s /bin/sh larapix; \
