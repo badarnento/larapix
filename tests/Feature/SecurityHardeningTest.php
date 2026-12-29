@@ -31,6 +31,7 @@ it('verifies every registered HTTP route enforces auth or explicit public allowl
     ];
 
     $publicThrottledWriteRoutes = [
+        'GET /api/v1/settings/public',
         'POST /api/v1/auth/login',
         'POST /api/v1/auth/send-otp',
         'POST /api/v1/auth/verify-otp',

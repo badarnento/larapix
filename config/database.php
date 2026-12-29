@@ -20,15 +20,16 @@ return [
     | Driver-Aware Logical Schemas
     |--------------------------------------------------------------------------
     |
-    | On drivers supporting native in-database schemas (PostgreSQL),
+    | On drivers supporting native in-database schemas (PostgreSQL, SQL Server),
     | tables are organized per logical schema (e.g. `credentials.users`,
-    | `master.*`, `system.migrations`). On SQLite/MySQL, SchemaResolver falls
-    | back transparently to unqualified table names.
+    | `master.*`, `system.codebook_sets`, `system.system_settings`). On SQLite
+    | and MySQL/MariaDB, SchemaResolver falls back transparently to unqualified
+    | portable table names.
     |
     */
     'schemas' => [
         'enabled' => Env::bool('DB_SCHEMAS_ENABLED', true),
-        'drivers' => ['pgsql'],
+        'drivers' => ['pgsql', 'sqlsrv'],
         'definitions' => [
             SchemaResolver::SYSTEM => $systemSchema,
             SchemaResolver::CREDENTIALS => $credentialsSchema,
@@ -70,6 +71,18 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
+        ],
+
+        'sqlsrv' => [
+            'driver' => 'sqlsrv',
+            'host' => Env::string('DB_HOST', '127.0.0.1'),
+            'port' => Env::int('DB_PORT', 1433),
+            'database' => Env::string('DB_DATABASE', 'larapix'),
+            'username' => Env::string('DB_USERNAME', 'sa'),
+            'password' => Env::string('DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
         ],
     ],
 ];

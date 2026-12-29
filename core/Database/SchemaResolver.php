@@ -12,8 +12,8 @@ use Larapix\Core\Contracts\ConfigInterface;
  * Driver-aware database schema resolver.
  *
  * Qualifies tables with their logical schema (e.g. `credentials.users`, `master.items`, `system.migrations`)
- * on schema-capable drivers (`pgsql`), and transparently falls back to unqualified table names
- * on drivers without native in-database schemas (`sqlite`, `mysql`).
+ * on schema-capable drivers (`pgsql`, `sqlsrv`), and transparently falls back to unqualified table names
+ * on drivers without native in-database schemas (`sqlite`, `mysql`, `mariadb`).
  */
 final class SchemaResolver
 {
@@ -26,7 +26,7 @@ final class SchemaResolver
     private const IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]*$/';
 
     /** @var list<string> */
-    private const DEFAULT_DRIVERS = ['pgsql'];
+    private const DEFAULT_DRIVERS = ['pgsql', 'sqlsrv'];
 
     public function __construct(
         private readonly ConfigInterface $config,
@@ -217,6 +217,13 @@ final class SchemaResolver
 
         if ($driver === 'pgsql') {
             $connection->statement(sprintf('DROP SCHEMA IF EXISTS "%s" RESTRICT', $name));
+        } elseif ($driver === 'sqlsrv') {
+            $connection->statement(sprintf(
+                "IF EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'%s') AND NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(N'%s')) EXEC(N'DROP SCHEMA [%s]')",
+                $name,
+                $name,
+                $name,
+            ));
         }
     }
 
@@ -224,6 +231,12 @@ final class SchemaResolver
     {
         if ($driver === 'pgsql') {
             $connection->statement(sprintf('CREATE SCHEMA IF NOT EXISTS "%s"', $name));
+        } elseif ($driver === 'sqlsrv') {
+            $connection->statement(sprintf(
+                "IF NOT EXISTS (SELECT 1 FROM sys.schemas WHERE name = N'%s') EXEC(N'CREATE SCHEMA [%s]')",
+                $name,
+                $name,
+            ));
         }
     }
 

@@ -93,6 +93,8 @@ it('ships PostgreSQL as the default database connection in config/database.php',
         $dbConfig = require dirname(__DIR__, 2) . '/config/database.php';
 
         expect($dbConfig['default'])->toBe('pgsql')
+            ->and($dbConfig['schemas']['drivers'])->toContain('pgsql', 'sqlsrv')
+            ->and($dbConfig['connections'])->toHaveKeys(['pgsql', 'sqlite', 'mysql', 'sqlsrv'])
             ->and($dbConfig['schemas']['definitions'])->toMatchArray([
                 'system' => 'system',
                 'credentials' => 'credentials',
@@ -104,5 +106,46 @@ it('ships PostgreSQL as the default database connection in config/database.php',
             $_ENV['DB_CONNECTION'] = $previous;
             $_SERVER['DB_CONNECTION'] = $previous;
         }
+    }
+});
+
+it('qualifies system namespace tables across pgsql, sqlsrv, mysql, and sqlite portably', function (): void {
+    $config = new ConfigRepository([
+        'database' => [
+            'default' => 'pgsql',
+            'schemas' => [
+                'enabled' => true,
+                'drivers' => ['pgsql', 'sqlsrv'],
+                'definitions' => [
+                    'system' => 'system',
+                    'credentials' => 'credentials',
+                    'master' => 'master',
+                ],
+            ],
+            'connections' => [
+                'pgsql' => ['driver' => 'pgsql'],
+                'sqlsrv' => ['driver' => 'sqlsrv'],
+                'mysql' => ['driver' => 'mysql'],
+                'sqlite' => ['driver' => 'sqlite'],
+            ],
+        ],
+    ]);
+
+    $resolver = new SchemaResolver($config);
+
+    // Schema-capable drivers: PostgreSQL and SQL Server
+    foreach (['pgsql', 'sqlsrv'] as $conn) {
+        expect($resolver->supportsSchemas($conn))->toBeTrue()
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'codebook_sets', $conn))->toBe('system.codebook_sets')
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'codebook_items', $conn))->toBe('system.codebook_items')
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'system_settings', $conn))->toBe('system.system_settings');
+    }
+
+    // Drivers without native in-database schemas: MySQL and SQLite
+    foreach (['mysql', 'sqlite'] as $conn) {
+        expect($resolver->supportsSchemas($conn))->toBeFalse()
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'codebook_sets', $conn))->toBe('codebook_sets')
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'codebook_items', $conn))->toBe('codebook_items')
+            ->and($resolver->table(SchemaResolver::SYSTEM, 'system_settings', $conn))->toBe('system_settings');
     }
 });

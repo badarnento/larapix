@@ -186,7 +186,17 @@ final class InMemoryRbacRepository implements RbacRepositoryInterface
                 slug: 'admin',
                 description: 'Full starter API administrative access',
                 isActive: true,
-                permissions: ['audit_trails.read', 'roles.manage', 'users.delete', 'users.read', 'users.write'],
+                permissions: [
+                    'audit_trails.read',
+                    'codebook.manage',
+                    'codebook.read',
+                    'roles.manage',
+                    'settings.manage',
+                    'settings.read',
+                    'users.delete',
+                    'users.read',
+                    'users.write',
+                ],
             ),
             'user' => new RoleDefinition(
                 id: 2,

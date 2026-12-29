@@ -195,6 +195,7 @@ php artisan test --testsuite=Architecture
 - [Docker & Production Deployment](docs/deployment.md)
 - [Security, JWT, Refresh Tokens & RBAC](docs/security.md)
 - [Built-In AuditTrails Module](docs/audit-trails.md)
+- [Optional Modules: Codebook & SystemSettings](docs/codebook-and-settings.md)
 - [Development, CLI Commands, Testing & CI](docs/development.md)
 
 ---

@@ -13,6 +13,7 @@ use Larapix\Core\Contracts\MigrationRunnerInterface;
 use Larapix\Core\Contracts\SeederRunnerInterface;
 use Larapix\Core\Contracts\TransactionManagerInterface;
 use Larapix\Core\Http\ResettableRegistry;
+use Larapix\Core\Module\ModuleManager;
 
 final class DatabaseServiceProvider extends ServiceProvider
 {
@@ -54,6 +55,7 @@ final class DatabaseServiceProvider extends ServiceProvider
                 migrationsTable: $config->string('database.migrations', 'migrations'),
                 schemas: $container->make(SchemaResolver::class),
                 config: $config,
+                extraPathsResolver: static fn(): array => $container->make(ModuleManager::class)->migrationPaths(),
             );
         });
 

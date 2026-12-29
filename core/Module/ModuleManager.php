@@ -135,6 +135,25 @@ final class ModuleManager
         return $this->manifests[$name] ?? null;
     }
 
+    /**
+     * Returns migration directories declared by currently enabled modules in boot order.
+     * Disabled modules are omitted without touching any existing database tables or data.
+     *
+     * @return list<string>
+     */
+    public function migrationPaths(): array
+    {
+        $paths = [];
+
+        foreach ($this->orderedEnabled as $manifest) {
+            if ($manifest->migrations !== null && is_dir($manifest->migrations)) {
+                $paths[] = $manifest->migrations;
+            }
+        }
+
+        return array_values(array_unique($paths));
+    }
+
     public function discovery(): ModuleDiscovery
     {
         return $this->discovery;

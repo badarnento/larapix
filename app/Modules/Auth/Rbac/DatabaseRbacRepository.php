@@ -22,6 +22,10 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         'users.delete' => ['name' => 'Delete Users', 'description' => 'Delete user records'],
         'roles.manage' => ['name' => 'Manage Roles', 'description' => 'View roles and assign user roles'],
         'audit_trails.read' => ['name' => 'Read Audit Trails', 'description' => 'View append-only audit trail history'],
+        'codebook.read' => ['name' => 'Read Codebook', 'description' => 'Lookup and list shared reference codebook sets and items'],
+        'codebook.manage' => ['name' => 'Manage Codebook', 'description' => 'Create, update, and delete codebook sets and items'],
+        'settings.read' => ['name' => 'Read System Settings', 'description' => 'List and view system settings (encrypted values masked)'],
+        'settings.manage' => ['name' => 'Manage System Settings', 'description' => 'Create, update, and delete dynamic system settings'],
     ];
 
     /** @var array<string, array{name: string, description: string, permissions: list<string>}> */
@@ -29,7 +33,17 @@ final class DatabaseRbacRepository implements RbacRepositoryInterface
         'admin' => [
             'name' => 'Administrator',
             'description' => 'Full starter API administrative access',
-            'permissions' => ['users.read', 'users.write', 'users.delete', 'roles.manage', 'audit_trails.read'],
+            'permissions' => [
+                'users.read',
+                'users.write',
+                'users.delete',
+                'roles.manage',
+                'audit_trails.read',
+                'codebook.read',
+                'codebook.manage',
+                'settings.read',
+                'settings.manage',
+            ],
         ],
         'user' => [
             'name' => 'Standard User',

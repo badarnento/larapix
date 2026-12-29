@@ -34,6 +34,7 @@ final readonly class ModuleManifest
         public bool $allowAuditTrail = false,
         public array $auditEvents = [],
         public array $auditExclude = [],
+        public ?string $migrations = null,
     ) {}
 
     /**
@@ -108,6 +109,12 @@ final readonly class ModuleManifest
 
         if ($config !== null && ! is_string($config)) {
             throw ModuleException::invalidManifest($sourceLabel, 'Field "config" must be a file path string or null.');
+        }
+
+        $migrations = $data['migrations'] ?? null;
+
+        if ($migrations !== null && (! is_string($migrations) || trim($migrations) === '')) {
+            throw ModuleException::invalidManifest($sourceLabel, 'Field "migrations" must be a directory path string or null.');
         }
 
         $allowAuditTrail = $data['allow_audit_trail'] ?? false;
@@ -188,6 +195,7 @@ final readonly class ModuleManifest
             allowAuditTrail: $allowAuditTrail,
             auditEvents: array_values(array_unique($auditEvents)),
             auditExclude: array_values(array_unique($auditExclude)),
+            migrations: $migrations !== null ? rtrim(trim($migrations), '/') : null,
         );
     }
 
@@ -216,6 +224,7 @@ final readonly class ModuleManifest
             'allow_audit_trail' => $this->allowAuditTrail,
             'audit_events' => $this->auditEvents,
             'audit_exclude' => $this->auditExclude,
+            'migrations' => $this->migrations,
         ];
     }
 }

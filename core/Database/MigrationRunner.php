@@ -29,6 +29,9 @@ final class MigrationRunner implements MigrationRunnerInterface
 
     private ?DatabaseMigrationRepository $repository = null;
 
+    /**
+     * @param  (Closure(): list<string>)|null  $extraPathsResolver
+     */
     public function __construct(
         private readonly DatabaseManager $database,
         private readonly string $migrationsPath,
@@ -36,6 +39,7 @@ final class MigrationRunner implements MigrationRunnerInterface
         private readonly ?SchemaResolver $schemas = null,
         private readonly int $lockTimeoutSeconds = 15,
         private readonly ?ConfigInterface $config = null,
+        private readonly ?Closure $extraPathsResolver = null,
     ) {}
 
     /**
@@ -48,7 +52,7 @@ final class MigrationRunner implements MigrationRunnerInterface
             $migrator = $this->migrator();
             $this->ensureRepositoryExists();
 
-            $targetPaths = $paths ?? [$this->migrationsPath];
+            $targetPaths = $this->resolveTargetPaths($paths);
             $migrated = $migrator->run($targetPaths);
 
             return array_values($migrated);
@@ -68,7 +72,7 @@ final class MigrationRunner implements MigrationRunnerInterface
                 return [];
             }
 
-            $targetPaths = $paths ?? [$this->migrationsPath];
+            $targetPaths = $this->resolveTargetPaths($paths);
             $options = $steps > 0 ? ['step' => $steps] : [];
             $rolledBack = $migrator->rollback($targetPaths, $options);
 
@@ -91,7 +95,7 @@ final class MigrationRunner implements MigrationRunnerInterface
             return $this->withPostgresAdvisoryLock($connection, $callback);
         }
 
-        if ($driver === 'mysql') {
+        if ($driver === 'mysql' || $driver === 'mariadb') {
             return $this->withMysqlNamedLock($connection, $callback);
         }
 
@@ -171,7 +175,7 @@ final class MigrationRunner implements MigrationRunnerInterface
     public function status(?array $paths = null): array
     {
         $migrator = $this->migrator();
-        $targetPaths = $paths ?? [$this->migrationsPath];
+        $targetPaths = $this->resolveTargetPaths($paths);
         $files = $migrator->getMigrationFiles($targetPaths);
 
         $batches = $this->repository()->repositoryExists()
@@ -191,6 +195,29 @@ final class MigrationRunner implements MigrationRunnerInterface
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  list<string>|null  $paths
+     * @return list<string>
+     */
+    private function resolveTargetPaths(?array $paths): array
+    {
+        if ($paths !== null) {
+            return $paths;
+        }
+
+        $resolved = [$this->migrationsPath];
+
+        if ($this->extraPathsResolver !== null) {
+            foreach (($this->extraPathsResolver)() as $extraPath) {
+                if ($extraPath !== '' && is_dir($extraPath)) {
+                    $resolved[] = $extraPath;
+                }
+            }
+        }
+
+        return array_values(array_unique($resolved));
     }
 
     private function ensureRepositoryExists(): void

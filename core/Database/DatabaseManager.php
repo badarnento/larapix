@@ -9,6 +9,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Capsule\Manager as CapsuleManager;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Schema\Builder as SchemaBuilder;
 use Larapix\Core\Application\ConfigurationException;
 use Larapix\Core\Application\ContainerAdapter;
@@ -49,7 +50,13 @@ final class DatabaseManager implements ResettableInterface, TransactionManagerIn
             return;
         }
 
-        $capsule = new CapsuleManager($this->container->underlying());
+        $underlying = $this->container->underlying();
+
+        if (! $underlying->bound('db.transactions')) {
+            $underlying->singleton('db.transactions', static fn(): DatabaseTransactionsManager => new DatabaseTransactionsManager());
+        }
+
+        $capsule = new CapsuleManager($underlying);
         $defaultConnection = $this->config->string('database.default', 'pgsql');
         $connections = $this->config->array('database.connections', []);
 
@@ -88,6 +95,34 @@ final class DatabaseManager implements ResettableInterface, TransactionManagerIn
     public function isBooted(): bool
     {
         return $this->booted;
+    }
+
+    public function inTransaction(?string $name = null): bool
+    {
+        if (! $this->booted) {
+            return false;
+        }
+
+        return $this->connection($name)->transactionLevel() > 0;
+    }
+
+    /**
+     * Registers a callback to execute strictly after the outermost active transaction commits
+     * (or immediately when no transaction is active). Automatically discarded on rollback.
+     *
+     * @param  Closure(): void  $callback
+     */
+    public function afterCommit(Closure $callback, ?string $name = null): void
+    {
+        $connection = $this->connection($name);
+
+        if ($connection->transactionLevel() === 0) {
+            $callback();
+
+            return;
+        }
+
+        $connection->afterCommit($callback);
     }
 
     public function connection(?string $name = null): Connection
@@ -230,6 +265,14 @@ final class DatabaseManager implements ResettableInterface, TransactionManagerIn
                 0,
                 $failures[0],
             );
+        }
+
+        $underlying = $this->container->underlying();
+        if ($underlying->bound('db.transactions')) {
+            $underlying->instance('db.transactions', new DatabaseTransactionsManager());
+            foreach ($this->capsule->getDatabaseManager()->getConnections() as $connection) {
+                $connection->setTransactionManager($underlying->make('db.transactions'));
+            }
         }
     }
 

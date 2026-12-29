@@ -4,7 +4,7 @@
 
 ## 1. CLI Commands (`php artisan`)
 
-Larapix provides **25 Symfony Console commands** (19 built-in + 2 Auth commands + 4 AuditTrails commands registered in [routes/console.php](../routes/console.php)):
+Larapix provides **25 default Symfony Console commands** (plus **4 optional module commands** registered automatically when `codebook` or `system_settings` are enabled in [routes/console.php](../routes/console.php)):
 
 | Command | Purpose |
 | --- | --- |

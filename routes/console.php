@@ -8,6 +8,10 @@ use App\Modules\AuditTrails\Commands\AuditPruneCommand;
 use App\Modules\AuditTrails\Commands\AuditRetryOutboxCommand;
 use App\Modules\Auth\CreateAdminCommand;
 use App\Modules\Auth\RefreshTokens\PruneRefreshTokensCommand;
+use App\Modules\Codebook\Commands\CodebookCacheClearCommand;
+use App\Modules\SystemSettings\Commands\SettingsCacheClearCommand;
+use App\Modules\SystemSettings\Commands\SettingsGetCommand;
+use App\Modules\SystemSettings\Commands\SettingsSetCommand;
 use Larapix\Core\Application\Application;
 use Larapix\Core\Console\ConsoleKernel;
 
@@ -32,5 +36,15 @@ return static function (ConsoleKernel $console, Application $app): void {
         $console->addCommand(new AuditFailedOutboxCommand($app->container()));
         $console->addCommand(new AuditRetryOutboxCommand($app->container()));
         $console->addCommand(new AuditPruneCommand($app->container()));
+    }
+
+    if ($app->modules()->isEnabled('codebook')) {
+        $console->addCommand(new CodebookCacheClearCommand($app->container()));
+    }
+
+    if ($app->modules()->isEnabled('system_settings')) {
+        $console->addCommand(new SettingsGetCommand($app->container()));
+        $console->addCommand(new SettingsSetCommand($app->container()));
+        $console->addCommand(new SettingsCacheClearCommand($app->container()));
     }
 };
