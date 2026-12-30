@@ -222,3 +222,232 @@ it('executes live PhpRedisClient operations, reconnect recovery, and atomic Redi
         $client->disconnect();
     }
 });
+
+it('rejects QUEUE_DRIVER=redis fail-fast when FEATURE_REDIS is disabled', function (): void {
+    /** @var Application $app */
+    $app = require dirname(__DIR__, 2) . '/bootstrap/app.php';
+    $app->withoutEnvLoading()
+        ->withFeatureOverrides(['queue' => ['enabled' => true, 'driver' => 'redis']]);
+
+    expect(static fn() => $app->boot(RuntimeMode::QueueWorker))
+        ->toThrow(\Larapix\Core\Application\LifecycleException::class, 'QUEUE_DRIVER=redis requires FEATURE_REDIS=true');
+});
+
+it('runs persistent DatabaseQueueDriver end-to-end with migrations, JSON serialization, backoff retries, dead-letter, and CLI commands', function (): void {
+    \Tests\Fixtures\SampleSerializableJob::$executed = [];
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = false;
+
+    $root = dirname(__DIR__, 2);
+    /** @var Application $app */
+    $app = require $root . '/bootstrap/app.php';
+    $app->withoutEnvLoading()
+        ->withFeatureOverrides([
+            'queue' => [
+                'enabled' => true,
+                'driver' => 'database',
+                'max_attempts' => 2,
+                'retry_backoff_seconds' => 10,
+            ],
+        ])
+        ->boot(RuntimeMode::Console);
+
+    // Override config for DatabaseServiceProvider's MigrationRunner queue-migration resolver
+    $app->config()->set('features.queue.enabled', true);
+    $app->config()->set('features.queue.driver', 'database');
+
+    $app->container()->make(\Larapix\Core\Database\MigrationRunner::class)->migrate();
+    $db = $app->container()->make(\Larapix\Core\Database\DatabaseManager::class);
+
+    expect($db->schema()->hasTable('queue_jobs'))->toBeTrue()
+        ->and($db->schema()->hasTable('queue_failed_jobs'))->toBeTrue();
+
+    $dispatcher = $app->container()->make(QueueDispatcherInterface::class);
+    $worker = $app->container()->make(QueueWorker::class);
+
+    // Rejects non-serializable anonymous JobInterface (no unsafe PHP serialize!)
+    expect(static fn() => $dispatcher->dispatch(new class implements JobInterface {
+        public function handle(): void {}
+    }))->toThrow(InvalidArgumentException::class, 'SerializableJobInterface');
+
+    // 1. Dispatch & process via `queue:work --once`
+    $dispatcher->dispatch(new \Tests\Fixtures\SampleSerializableJob('invoice-100'), 'emails');
+    expect($dispatcher->size('emails'))->toBe(1);
+
+    $workCmd = new \Symfony\Component\Console\Tester\CommandTester(
+        new \Larapix\Extensions\Queue\Commands\QueueWorkCommand($app->container()),
+    );
+    expect($workCmd->execute(['--queue' => 'emails', '--once' => true]))->toBe(\Symfony\Component\Console\Command\Command::SUCCESS)
+        ->and(\Tests\Fixtures\SampleSerializableJob::$executed)->toBe(['invoice-100'])
+        ->and($dispatcher->size('emails'))->toBe(0);
+
+    // 2. Failure -> retry with backoff -> dead-letter with Bearer redaction -> queue:failed -> queue:retry --all
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = true;
+    $dispatcher->dispatch(new \Tests\Fixtures\SampleSerializableJob('invoice-fail'), 'emails');
+
+    $now = time();
+    expect($worker->runNext('emails', 'w1', $now))->toBeTrue();
+    expect($db->connection()->table('queue_jobs')->where('queue', 'emails')->value('attempts'))->toBe(1)
+        ->and($db->connection()->table('queue_failed_jobs')->count())->toBe(0);
+
+    // Second attempt after backoff -> exhausted -> moved to queue_failed_jobs with redacted error
+    expect($worker->runNext('emails', 'w1', $now + 60))->toBeTrue();
+    expect($db->connection()->table('queue_jobs')->count())->toBe(0)
+        ->and($db->connection()->table('queue_failed_jobs')->count())->toBe(1);
+
+    $failedRow = $db->connection()->table('queue_failed_jobs')->first();
+    expect((string) $failedRow->error)->toContain('Bearer [REDACTED]')
+        ->and((string) $failedRow->error)->not->toContain('secretTok99');
+
+    $failedCmd = new \Symfony\Component\Console\Tester\CommandTester(
+        new \Larapix\Extensions\Queue\Commands\QueueFailedCommand($app->container()),
+    );
+    expect($failedCmd->execute(['--queue' => 'emails']))->toBe(\Symfony\Component\Console\Command\Command::SUCCESS)
+        ->and($failedCmd->getDisplay())->toContain('SampleSerializableJob');
+
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = false;
+    $retryCmd = new \Symfony\Component\Console\Tester\CommandTester(
+        new \Larapix\Extensions\Queue\Commands\QueueRetryCommand($app->container()),
+    );
+    expect($retryCmd->execute(['--all' => true, '--queue' => 'emails']))->toBe(\Symfony\Component\Console\Command\Command::SUCCESS)
+        ->and($db->connection()->table('queue_failed_jobs')->count())->toBe(0)
+        ->and($dispatcher->size('emails'))->toBe(1);
+
+    expect($workCmd->execute(['--queue' => 'emails', '--once' => true]))->toBe(\Symfony\Component\Console\Command\Command::SUCCESS)
+        ->and(\Tests\Fixtures\SampleSerializableJob::$executed)->toBe(['invoice-100', 'invoice-fail']);
+})->skip(! extension_loaded('pdo_sqlite'), 'Requires ext-pdo_sqlite on the PHP runtime.');
+
+it('runs RedisQueueDriver end-to-end with prefixed keys, JSON payloads, retries, and dead-letter recovery', function (): void {
+    \Tests\Fixtures\SampleSerializableJob::$executed = [];
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = false;
+
+    $lists = [];
+    $fakeRedis = new class ($lists) implements RedisClientInterface {
+        /** @param array<string, list<string>> $lists */
+        public function __construct(private array &$lists) {}
+
+        public function get(string $key): ?string
+        {
+            return null;
+        }
+
+        public function set(string $key, string $value, ?int $ttlSeconds = null): bool
+        {
+            return true;
+        }
+
+        public function delete(string $key): bool
+        {
+            unset($this->lists[$key]);
+
+            return true;
+        }
+
+        public function exists(string $key): bool
+        {
+            return isset($this->lists[$key]);
+        }
+
+        public function ping(): bool
+        {
+            return true;
+        }
+
+        public function evalScript(string $script, array $args = [], int $numKeys = 0): mixed
+        {
+            $key = (string) ($args[0] ?? '');
+
+            if (str_contains($script, "redis.call('RPUSH'") && ! str_contains($script, 'failedKey')) {
+                $this->lists[$key][] = (string) ($args[1] ?? '');
+
+                return count($this->lists[$key]);
+            }
+
+            if (str_contains($script, "redis.call('LPOP'")) {
+                if (! isset($this->lists[$key]) || $this->lists[$key] === []) {
+                    return null;
+                }
+
+                return array_shift($this->lists[$key]);
+            }
+
+            if (str_contains($script, "redis.call('LLEN'")) {
+                return count($this->lists[$key] ?? []);
+            }
+
+            if (str_contains($script, "redis.call('LRANGE'") && ! str_contains($script, 'failedKey')) {
+                $limit = (int) ($args[1] ?? 50);
+
+                return array_slice($this->lists[$key] ?? [], 0, $limit);
+            }
+
+            if (str_contains($script, 'failedKey')) {
+                $failedKey = (string) $args[0];
+                $pendingKey = (string) $args[1];
+                $targetId = (string) ($args[2] ?? '');
+                $kept = [];
+                $retried = 0;
+
+                foreach ($this->lists[$failedKey] ?? [] as $raw) {
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded) && ($targetId === '' || (string) ($decoded['id'] ?? '') === $targetId)) {
+                        $this->lists[$pendingKey][] = json_encode([
+                            'id' => $decoded['id'],
+                            'job_class' => $decoded['job_class'],
+                            'payload' => $decoded['payload'],
+                            'attempts' => 0,
+                            'max_attempts' => $decoded['max_attempts'] ?? 3,
+                        ], JSON_THROW_ON_ERROR);
+                        $retried++;
+                    } else {
+                        $kept[] = $raw;
+                    }
+                }
+                $this->lists[$failedKey] = $kept;
+
+                return $retried;
+            }
+
+            return null;
+        }
+
+        public function disconnect(): void {}
+    };
+
+    $container = new \Larapix\Core\Application\ContainerAdapter();
+    $driver = new \Larapix\Extensions\Queue\RedisQueueDriver(
+        redis: $fakeRedis,
+        container: $container,
+        maxAttempts: 2,
+        prefix: 'app_one',
+    );
+    $worker = new QueueWorker(
+        dispatcher: $driver,
+        resettables: new \Larapix\Core\Http\ResettableRegistry(),
+        logger: new \Psr\Log\NullLogger(),
+        container: $container,
+    );
+
+    // 1. Dispatch & process
+    $driver->dispatch(new \Tests\Fixtures\SampleSerializableJob('redis-1'), 'jobs');
+    expect($driver->size('jobs'))->toBe(1)
+        ->and(array_keys($lists))->toContain('app_one:queue:jobs:pending');
+
+    expect($worker->work('jobs', 10))->toBe(1)
+        ->and(\Tests\Fixtures\SampleSerializableJob::$executed)->toBe(['redis-1']);
+
+    // 2. Fail twice -> dead-letter -> retry -> succeed
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = true;
+    $driver->dispatch(new \Tests\Fixtures\SampleSerializableJob('redis-fail'), 'jobs');
+    expect($worker->runNext('jobs'))->toBeTrue()
+        ->and($driver->size('jobs'))->toBe(1)
+        ->and($driver->listFailed('jobs'))->toBe([]);
+
+    expect($worker->runNext('jobs'))->toBeTrue()
+        ->and($driver->size('jobs'))->toBe(0)
+        ->and($driver->listFailed('jobs'))->toHaveCount(1);
+
+    \Tests\Fixtures\SampleSerializableJob::$shouldFail = false;
+    expect($driver->retryFailed(null, 'jobs'))->toBe(1)
+        ->and($worker->work('jobs', 10))->toBe(1)
+        ->and(\Tests\Fixtures\SampleSerializableJob::$executed)->toBe(['redis-1', 'redis-fail']);
+});

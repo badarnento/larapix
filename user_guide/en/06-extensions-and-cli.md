@@ -12,7 +12,7 @@ All 4 extensions are **disabled by default** in `config/features.php`. Disabled 
 | --- | --- | --- | --- | --- |
 | **`scheduler`** | `FEATURE_SCHEDULER=true` | `console`, `scheduler` only | `SchedulerInterface` | Built-in 5-field cron matcher; `withoutOverlapping` uses atomic `LockProvider` and fails closed without one. Invoke via `php artisan schedule:run` |
 | **`filesystem`** | `FEATURE_FILESYSTEM=true` | All runtimes | `StorageInterface` | Built-in `local` driver with path-traversal protection (`FILESYSTEM_DRIVER=local`); unsupported drivers fail fast |
-| **`queue`** | `FEATURE_QUEUE=true` | All runtimes | `QueueDispatcherInterface` | Built-in `sync` and `memory` drivers (`QUEUE_DRIVER=sync\|memory`); unsupported drivers fail fast |
+| **`queue`** | `FEATURE_QUEUE=true` | All runtimes | `QueueDispatcherInterface` | Built-in `sync`, `memory`, `database` (`system.queue_jobs`), and `redis` drivers (`QUEUE_DRIVER=...`); persistent jobs implement `SerializableJobInterface` (JSON-only) |
 | **`redis`** | `FEATURE_REDIS=true` | All runtimes | `RedisClientInterface` | Requires PHP `ext-redis`; lazy TCP socket; enforces non-empty `REDIS_PASSWORD` outside `local`/`testing` |
 
 Always inject the **interface** (`StorageInterface`, `RedisClientInterface`, `QueueDispatcherInterface`, `SchedulerInterface`), never the concrete driver class.
@@ -45,6 +45,7 @@ Larapix ships **25 default commands** plus **4 optional module commands** (enabl
 | `php artisan audit:failed` / `audit:retry` / `audit:prune` | Inspect, retry, and prune audit records |
 | `php artisan codebook:cache-clear [--set=]` *(when `codebook` enabled)* | Invalidate shared Codebook caches |
 | `php artisan settings:get` / `settings:set` / `settings:cache-clear` *(when `system_settings` enabled)* | Read, write, and clear SystemSettings |
+| `php artisan queue:work` / `queue:failed` / `queue:retry` *(when `FEATURE_QUEUE=true`)* | Process queued jobs, inspect dead-letter failures, and retry failed jobs |
 | `php artisan optimize` / `cache:clear` | Compile or clear `config.php`, `modules.php`, and `routes.php` caches |
 | `php artisan test [--testsuite=]` | Run Pest test suites |
 

@@ -1,5 +1,6 @@
 * text=auto eol=lf
 
 /.gitattributes export-ignore
+/.github export-ignore
 /AGENT.md export-ignore
 /docs export-ignore

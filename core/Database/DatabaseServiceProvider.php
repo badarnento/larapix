@@ -55,7 +55,22 @@ final class DatabaseServiceProvider extends ServiceProvider
                 migrationsTable: $config->string('database.migrations', 'migrations'),
                 schemas: $container->make(SchemaResolver::class),
                 config: $config,
-                extraPathsResolver: static fn(): array => $container->make(ModuleManager::class)->migrationPaths(),
+                extraPathsResolver: static function () use ($app, $config, $container): array {
+                    $paths = $container->make(ModuleManager::class)->migrationPaths();
+
+                    if (
+                        $config->bool('features.queue.enabled', false)
+                        && strtolower(trim($config->string('features.queue.driver', 'sync'))) === 'database'
+                    ) {
+                        $queueMigrations = $app->basePath('extensions/Queue/database/migrations');
+
+                        if (is_dir($queueMigrations)) {
+                            $paths[] = $queueMigrations;
+                        }
+                    }
+
+                    return $paths;
+                },
             );
         });
 

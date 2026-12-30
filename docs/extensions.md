@@ -23,7 +23,7 @@ When an extension is enabled (`enabled => true`):
 | --- | --- | --- | --- | --- | --- |
 | **`scheduler`** | `extensions/Scheduler/` | `false` | `console`, `scheduler` only *(never activates in HTTP)* | Built-in 5-field cron matcher (`SchedulerInterface`) | None |
 | **`filesystem`** | `extensions/Filesystem/` | `false` | `http`, `console`, `queue_worker`, `scheduler` | `local` (`StorageInterface`); other drivers rejected fail-fast | Bind custom `StorageInterface` for S3/remote storage |
-| **`queue`** | `extensions/Queue/` | `false` | `http`, `console`, `queue_worker`, `scheduler` | `sync`, `memory` (`QueueDispatcherInterface`, `QueueWorker`); other drivers rejected fail-fast | Bind custom `QueueDispatcherInterface` for external brokers |
+| **`queue`** | `extensions/Queue/` | `false` | `http`, `console`, `queue_worker`, `scheduler` | `sync`, `memory`, `database` (`system.queue_jobs`), `redis` (`QueueDispatcherInterface`, `QueueWorker`) | `QUEUE_DRIVER=redis` requires `FEATURE_REDIS=true` + `ext-redis` |
 | **`redis`** | `extensions/Redis/` | `false` | `http`, `console`, `queue_worker`, `scheduler` | `PhpRedisClient` (`RedisClientInterface`) | PHP `ext-redis` (`php-redis`) |
 
 ---
@@ -37,9 +37,12 @@ Enable only what your application needs in `.env`:
 FEATURE_FILESYSTEM=true
 FILESYSTEM_DRIVER=local
 
-# Queue (built-in drivers: sync | memory)
+# Queue (built-in drivers: sync | memory | database | redis)
 FEATURE_QUEUE=true
-QUEUE_DRIVER=sync
+QUEUE_DRIVER=database
+QUEUE_MAX_ATTEMPTS=3
+QUEUE_RETRY_BACKOFF_SECONDS=30
+QUEUE_LOCK_TIMEOUT_SECONDS=120
 
 # Scheduler (active only in Console / Scheduler runtimes — zero HTTP overhead)
 FEATURE_SCHEDULER=true
@@ -49,6 +52,7 @@ FEATURE_REDIS=true
 REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 REDIS_PASSWORD=
+REDIS_DB=0
 ```
 
 Inspect active vs. disabled status at any time:
@@ -71,8 +75,14 @@ $contents = $storage->get('exports/report.csv');
 
 `LocalStorageDriver` normalizes paths and rejects `..` path-traversal attempts with `InvalidArgumentException`.
 
-### Queue (`QueueDispatcherInterface` + `QueueWorker`)
-Implement `Larapix\Extensions\Queue\JobInterface` and dispatch via `QueueDispatcherInterface`. `QueueWorker` catches per-job exceptions, logs failures, and runs `ResettableRegistry::resetAll()` in `finally` after every job.
+### Queue (`QueueDispatcherInterface` + `SerializableJobInterface` + `QueueWorker`)
+- For `sync` / `memory` drivers, implement `Larapix\Extensions\Queue\JobInterface`.
+- For persistent `database` (`system.queue_jobs` / `system.queue_failed_jobs`, migrated automatically via `php artisan migrate` when `FEATURE_QUEUE=true` and `QUEUE_DRIVER=database`) or `redis` (`FEATURE_REDIS=true`) drivers, implement `Larapix\Extensions\Queue\SerializableJobInterface` (`toPayload()` / `fromPayload()` — strict JSON-only, never PHP `unserialize()`).
+- Process jobs via CLI when `FEATURE_QUEUE=true`:
+  - `php artisan queue:work [--queue=default] [--once] [--max-jobs=0] [--sleep=2]`
+  - `php artisan queue:failed [--queue=] [--limit=50]`
+  - `php artisan queue:retry [--id=<ID> | --all] [--queue=default]`
+- `QueueWorker` catches per-job exceptions, retries with exponential backoff (`database`) or re-enqueue (`redis`), records dead-letter entries with `Bearer` redaction, and runs `ResettableRegistry::resetAll()` + `forgetScopedInstances()` in `finally` after every job.
 
 ### Scheduler (`SchedulerInterface`)
 Register cron tasks in `routes/console.php` using `$scheduler->call('prune-tokens', '0 3 * * *', ...)`. The scheduler registers its service in console and scheduler modes. HTTP boot still discovers its descriptor and evaluates the feature configuration.

@@ -12,7 +12,7 @@ Keempat extension **nonaktif secara default** di `config/features.php`. Extensio
 | --- | --- | --- | --- | --- |
 | **`scheduler`** | `FEATURE_SCHEDULER=true` | `console`, `scheduler` saja | `SchedulerInterface` | Pencocok cron 5-field bawaan; `withoutOverlapping` memakai `LockProvider` atomik dan fail-closed bila tidak tersedia. Jalankan via `php artisan schedule:run` |
 | **`filesystem`** | `FEATURE_FILESYSTEM=true` | Semua runtime | `StorageInterface` | Driver `local` bawaan dengan proteksi path-traversal (`FILESYSTEM_DRIVER=local`); driver tidak didukung ditolak fail-fast |
-| **`queue`** | `FEATURE_QUEUE=true` | Semua runtime | `QueueDispatcherInterface` | Driver `sync` dan `memory` bawaan (`QUEUE_DRIVER=sync\|memory`); driver tidak didukung ditolak fail-fast |
+| **`queue`** | `FEATURE_QUEUE=true` | Semua runtime | `QueueDispatcherInterface` | Driver bawaan `sync`, `memory`, `database` (`system.queue_jobs`), dan `redis` (`QUEUE_DRIVER=...`); job persisten memakai `SerializableJobInterface` (JSON-only) |
 | **`redis`** | `FEATURE_REDIS=true` | Semua runtime | `RedisClientInterface` | Butuh ekstensi PHP `ext-redis`; koneksi TCP lazy; mewajibkan `REDIS_PASSWORD` tidak kosong di luar `local`/`testing` |
 
 Selalu inject **interface-nya** (`StorageInterface`, `RedisClientInterface`, `QueueDispatcherInterface`, `SchedulerInterface`), jangan pernah kelas driver konkretnya.
@@ -45,6 +45,7 @@ Larapix menyediakan **25 command default** ditambah **4 command modul opsional**
 | `php artisan audit:failed` / `audit:retry` / `audit:prune` | Inspeksi, ulangi, dan pangkas riwayat audit |
 | `php artisan codebook:cache-clear [--set=]` *(saat `codebook` aktif)* | Bersihkan cache Codebook lintas-worker |
 | `php artisan settings:get` / `settings:set` / `settings:cache-clear` *(saat `system_settings` aktif)* | Baca, simpan, dan bersihkan cache SystemSettings |
+| `php artisan queue:work` / `queue:failed` / `queue:retry` *(saat `FEATURE_QUEUE=true`)* | Proses antrean job, inspeksi dead-letter, dan ulangi job gagal |
 | `php artisan optimize` / `cache:clear` | Kompilasi atau hapus cache `config.php`, `modules.php`, dan `routes.php` |
 | `php artisan test [--testsuite=]` | Jalankan suite tes Pest |
 

@@ -16,6 +16,9 @@ return [
     'queue' => [
         'enabled' => Env::bool('FEATURE_QUEUE', false),
         'driver' => Env::string('QUEUE_DRIVER', 'sync'),
+        'max_attempts' => Env::int('QUEUE_MAX_ATTEMPTS', 3),
+        'retry_backoff_seconds' => Env::int('QUEUE_RETRY_BACKOFF_SECONDS', 30),
+        'lock_timeout_seconds' => Env::int('QUEUE_LOCK_TIMEOUT_SECONDS', 120),
     ],
     'redis' => [
         'enabled' => Env::bool('FEATURE_REDIS', false),

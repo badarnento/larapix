@@ -14,6 +14,9 @@ use App\Modules\SystemSettings\Commands\SettingsGetCommand;
 use App\Modules\SystemSettings\Commands\SettingsSetCommand;
 use Larapix\Core\Application\Application;
 use Larapix\Core\Console\ConsoleKernel;
+use Larapix\Extensions\Queue\Commands\QueueFailedCommand;
+use Larapix\Extensions\Queue\Commands\QueueRetryCommand;
+use Larapix\Extensions\Queue\Commands\QueueWorkCommand;
 
 /*
 |--------------------------------------------------------------------------
@@ -46,5 +49,11 @@ return static function (ConsoleKernel $console, Application $app): void {
         $console->addCommand(new SettingsGetCommand($app->container()));
         $console->addCommand(new SettingsSetCommand($app->container()));
         $console->addCommand(new SettingsCacheClearCommand($app->container()));
+    }
+
+    if ($app->isFeatureEnabled('queue')) {
+        $console->addCommand(new QueueWorkCommand($app->container()));
+        $console->addCommand(new QueueFailedCommand($app->container()));
+        $console->addCommand(new QueueRetryCommand($app->container()));
     }
 };

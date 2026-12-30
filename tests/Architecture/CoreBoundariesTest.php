@@ -60,7 +60,9 @@ arch('application modules never depend on concrete extension drivers')
     ->expect('App\Modules')
     ->not->toUse([
         'Larapix\Extensions\Filesystem\LocalStorageDriver',
+        'Larapix\Extensions\Queue\DatabaseQueueDriver',
         'Larapix\Extensions\Queue\InMemoryQueueDriver',
+        'Larapix\Extensions\Queue\RedisQueueDriver',
         'Larapix\Extensions\Queue\SyncQueueDriver',
         'Larapix\Extensions\Redis\PhpRedisClient',
     ]);
