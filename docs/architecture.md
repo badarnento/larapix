@@ -10,13 +10,13 @@ Larapix is an independent, lightweight, API-first backend application starter bu
 
 | Layer | Packages / Tools | Purpose |
 | --- | --- | --- |
-| **Runtime** | PHP `~8.4.29 \|\| ^8.5.14` (local) / PHP `8.5.14` Alpine & `8.4` (Docker) | Strict typing, readonly classes, OPcache + JIT + preload |
+| **Runtime** | PHP `^8.4` (`8.4+`/`8.5+` local) / PHP `8.5.14` Alpine & `8.4` (Docker) | Strict typing, readonly classes, OPcache + JIT + preload |
 | **DI & Events** | `illuminate/container`, `illuminate/events`, `illuminate/contracts` | Dependency injection, scoped bindings, application events |
 | **HTTP & Routing** | `illuminate/http`, `illuminate/routing`, `illuminate/pipeline`, `illuminate/validation`, `illuminate/translation` | Request/response, compiled route matching, middleware, `FormRequest` validation |
-| **Database** | `illuminate/database`, `illuminate/filesystem` | Lazy Eloquent ORM, Query Builder, native `Migrator`, driver-aware PostgreSQL schemas |
+| **Database** | `illuminate/database`, `illuminate/filesystem` | Lazy Eloquent ORM, Query Builder, native `Migrator` (with module migrations & `afterCommit`), driver-aware `pgsql`/`sqlsrv` schemas (`sqlite`/`mysql` fallback) |
 | **Caching & Security** | `illuminate/cache`, `illuminate/hashing`, `illuminate/encryption`, `lcobucci/jwt` | File/Array cache, cache-backed rate limiting, Bcrypt, AES-256-CBC, session-bound JWT & refresh sessions |
 | **Logging & Config** | `monolog/monolog`, `illuminate/config`, `vlucas/phpdotenv` | Structured daily/stderr logging, sensitive key redaction, `.env` loading |
-| **CLI** | `symfony/console` | Root `artisan` (`php artisan`, 21 commands) |
+| **CLI** | `symfony/console` | Root `artisan` (`php artisan`, 25 default commands + 4 optional module commands) |
 | **Quality Assurance** | `pestphp/pest` (+ Pest Arch), `phpstan/phpstan` (Level 8), `laravel/pint` | Unit, Integration, Feature, Architecture, and Runtime tests + static analysis + PER/PSR-12 |
 | **Deployment** | Multi-target `docker/Dockerfile` (`dunglas/frankenphp`, `php:8.4-fpm`, `nginx:1.28-alpine`) | FrankenPHP Worker and FastCGI production images |
 
@@ -31,7 +31,7 @@ flowchart TB
     EP["Entry Points: public/index.php | public/worker.php | artisan"]
     RT["HTTP Runtimes: SingleRequestRuntime (Built-in / FPM) | FrankenPhpWorkerRuntime (FrankenPHP)"]
     CORE["Core Platform (Larapix\\Core): Application | Http & Router | Database | Services | Modules | Extensions"]
-    MODS["Application Modules (App\\Modules): Health | Auth (JWT + Refresh + RBAC) | User"]
+    MODS["Application Modules (App\\Modules): Health | Auth | User | AuditTrails (+ optional Codebook, SystemSettings)"]
     EXTS["Optional Backend Extensions (Larapix\\Extensions — 4 flat folders, OFF by default)"]
 
     EP --> RT --> CORE
@@ -50,8 +50,11 @@ larapix/
 ├── app/
 │   └── Modules/
 │       ├── Health/               # Minimal 3-file liveness & readiness module (+ Http/)
-│       ├── Auth/                 # JWT, RefreshTokens/, Rbac/, Http/, change-password
-│       └── User/                 # Paginated CRUD, Eloquent persistence, repository seam (+ Http/)
+│       ├── Auth/                 # JWT, RefreshTokens/, Rbac/, Otp/, Http/, change-password
+│       ├── User/                 # Paginated CRUD, Eloquent persistence, repository seam (+ Http/)
+│       ├── AuditTrails/          # Opt-in transactional outbox audit logging (+ Commands/, Http/)
+│       ├── Codebook/             # Optional reference data & cached lookups (disabled by default)
+│       └── SystemSettings/       # Optional typed/encrypted dynamic settings (disabled by default)
 ├── artisan                       # CLI entry point (`php artisan`)
 ├── bootstrap/
 │   ├── app.php                   # Application composition root
@@ -74,7 +77,7 @@ larapix/
 │   ├── migrations/               # Driver-aware per-schema migrations
 │   └── seeders/                  # Idempotent RBAC roles & permissions seeder (no hardcoded admin credentials)
 ├── docker/                       # Unified multi-target Dockerfile + frankenphp/, nginx/, php-fpm/ (+ preload.php)
-├── docs/                         # Architecture, runtime, security, deployment, and developer guides
+├── docs/                         # Framework engineering knowledge base (excluded from create-project dist)
 ├── extensions/                   # 4 flat OFF-by-default backend extensions (no nested Contracts/)
 │   ├── Filesystem/
 │   ├── Queue/
@@ -84,7 +87,8 @@ larapix/
 ├── routes/                       # api.php, console.php
 ├── scripts/                      # setup.php, benchmark.php, http-benchmark.lua
 ├── storage/                      # cache/, framework/, logs/
-└── tests/                        # 6 flat suites: Architecture/, Feature/, Fixtures/, Integration/, Runtime/, Unit/
+├── tests/                        # 6 flat suites: Architecture/, Feature/, Fixtures/, Integration/, Runtime/, Unit/
+└── user_guide/                   # Bilingual (EN + ID) developer handbook bundled in composer create-project
 ```
 
 ---

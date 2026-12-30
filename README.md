@@ -19,8 +19,8 @@
 - **Hybrid Module System**: Explicit `module.php` manifests, topological dependency resolution with cycle/duplicate detection, compiled production cache (`php artisan optimize`), and external Composer module support (`extra.larapix.modules`).
 - **4 Optional Backend Extensions (All OFF by Default)**: `Queue`, `Scheduler` (console-only), `Redis`, and `Filesystem` — each in a single flat folder with optional vendor packages kept in `composer.json` `suggest`.
 - **Security, Session-Bound JWT, HttpOnly Refresh Sessions & RBAC**: Production exception sanitization, UUIDv7 `X-Request-Id` correlation, defensive security headers, fail-closed trusted proxies & CORS credentials, header-only constant-time `api.key`, route `throttle` (atomic `FileStore` single-node or `Redis` Lua multi-replica), recursive log redaction, AES-256-CBC encryption, session-bound JWT access tokens (`AUTH_STATEFUL_ACCESS_TOKEN=true`), HttpOnly refresh cookies (`AUTH_REFRESH_TRANSPORT=cookie|body|both`), `credentials.refresh_sessions` + `credentials.refresh_token_history` in-place CAS rotation with strict `0s` replay revocation (enforced `0` outside `local`/`testing`), bounded absolute session lifetime (`AUTH_REFRESH_MAX_LIFETIME` ≥ 60s validated at bootstrap) & atomic `AUTH_MAX_SESSIONS=2` eviction, expired-Bearer logout, opt-in OTP & Cloudflare Turnstile (OFF by default), and normalized RBAC (`role:` / `permission:` middleware with serialized last-admin locking).
-- **Driver-Aware Per-Schema Database**: PostgreSQL-first with logical schema isolation (`system.migrations`, `credentials.*`, `master.*`), with automatic unqualified fallback on `sqlite` (testing/opt-in) and `mysql`.
-- **Developer CLI, CI & Strict QA**: `symfony/console` CLI (`php artisan`) with 21 commands (including `auth:create-admin` & `auth:prune-tokens`), GitHub Actions CI (`.github/workflows/ci.yml`), Pest 4 (+ Pest Arch), PHPStan Level 8, and Laravel Pint (PER/PSR-12).
+- **Driver-Aware Per-Schema Database**: PostgreSQL-first with logical schema isolation (`system.*`, `credentials.*`, `master.*`) across `pgsql` and `sqlsrv`, with automatic unqualified fallback on `sqlite` and `mysql`.
+- **Developer CLI, CI & Strict QA**: `symfony/console` CLI (`php artisan`) with 25 default commands (+ 4 optional `codebook`/`system_settings` commands), GitHub Actions CI (`.github/workflows/ci.yml`), Pest 5 (+ Pest Arch), PHPStan Level 8, and Laravel Pint (PER/PSR-12).
 
 ---
 
@@ -33,7 +33,7 @@ flowchart TB
     EP["Entry Points: public/index.php | public/worker.php | artisan"]
     RT["Runtime Adapters: BuiltIn | FrankenPHP (Worker) | PHP-FPM"]
     CORE["Core Platform (Larapix\\Core): Application | Http & Router | Database | Services | Modules | Extensions"]
-    MODS["Application Modules (App\\Modules): Health | Auth (JWT+Refresh+RBAC) | User"]
+    MODS["Application Modules (App\\Modules): Health | Auth | User | AuditTrails (+ optional Codebook, SystemSettings)"]
     EXTS["Optional Backend Extensions (Larapix\\Extensions — 4 flat folders, OFF by default)"]
 
     EP --> RT --> CORE
@@ -192,17 +192,18 @@ php artisan test --testsuite=Architecture
 
 ## Documentation
 
-- [User Guide (Quick Usage & Architecture Reference)](user_guide/README.md) — bundled inside `composer create-project`
-- [Getting Started & Laravel Cheat Sheet](docs/getting-started.md)
-- [Architecture & Technology Stack](docs/architecture.md)
-- [Application Modules & Per-Schema Database](docs/modules.md)
-- [Optional Backend Extensions](docs/extensions.md)
-- [HTTP Runtimes & Performance Baseline](docs/runtimes.md)
-- [Docker & Production Deployment](docs/deployment.md)
-- [Security, JWT, Refresh Tokens & RBAC](docs/security.md)
-- [Built-In AuditTrails Module](docs/audit-trails.md)
-- [Optional Modules: Codebook & SystemSettings](docs/codebook-and-settings.md)
-- [Development, CLI Commands, Testing & CI](docs/development.md)
+- **[User Guide (English & Bahasa Indonesia)](user_guide/README.md)** — detailed onboarding & usage handbook bundled in every `composer create-project larapix/larapix` app.
+- **Framework Knowledge Base (`docs/`, maintained in the Larapix repository)**:
+  - [Getting Started & Laravel Cheat Sheet](docs/getting-started.md)
+  - [Architecture & Technology Stack](docs/architecture.md)
+  - [Application Modules & Per-Schema Database](docs/modules.md)
+  - [Optional Backend Extensions](docs/extensions.md)
+  - [HTTP Runtimes & Performance Baseline](docs/runtimes.md)
+  - [Docker & Production Deployment](docs/deployment.md)
+  - [Security, JWT, Refresh Tokens & RBAC](docs/security.md)
+  - [Built-In AuditTrails Module](docs/audit-trails.md)
+  - [Optional Modules: Codebook & SystemSettings](docs/codebook-and-settings.md)
+  - [Development, CLI Commands, Testing & CI](docs/development.md)
 
 ---
 

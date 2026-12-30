@@ -41,16 +41,16 @@
 
 ## 3. Target Stack & Conventions
 
-- **PHP**: `~8.4.29 || ^8.5.14` in `composer.json` (local baseline), PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM in Docker images.
+- **PHP**: `^8.4` in `composer.json` (local baseline `8.4+`/`8.5+`), PHP `8.5.14` Alpine FrankenPHP & PHP `8.4` FPM in Docker images.
 - **Strict Typing**: `declare(strict_types=1);` in every PHP file; explicit parameter and return types; constructor property promotion; PER-CS2.0 via Laravel Pint.
 - **Namespaces**:
   - `Larapix\Core\` → `core/` (`Application`, `Console`, `Contracts`, `Database`, `Extension`, `Http`, `Module`, `Runtime`, `Services`)
   - `Larapix\Extensions\` → `extensions/` (4 flat backend extensions: `Filesystem`, `Queue`, `Redis`, `Scheduler`)
-  - `App\` → `app/` (`App\Modules\{Health,Auth,User}`)
+  - `App\` → `app/` (`App\Modules\{Health,Auth,User,AuditTrails}` enabled by default; optional `Codebook` & `SystemSettings` disabled by default)
   - `Database\Seeders\` → `database/seeders/`
   - `Tests\` → `tests/` (6 flat suites: `Unit`, `Integration`, `Feature`, `Architecture`, `Runtime`, `Fixtures`)
-- **CLI**: `symfony/console` via root `artisan` (`php artisan`, 21 commands).
-- **Database**: Lazy `illuminate/database` (Eloquent + Query Builder + native `Migrator`) with driver-aware `SchemaResolver` (`system`, `credentials`, `master` schemas on `pgsql`, transparent unqualified fallback on `sqlite`/`mysql`); PostgreSQL default in `.env.example` and Compose, SQLite opt-in locally and `:memory:` in `phpunit.xml`.
+- **CLI**: `symfony/console` via root `artisan` (`php artisan`, 25 default commands + 4 optional commands when `codebook`/`system_settings` are enabled).
+- **Database**: Lazy `illuminate/database` (Eloquent + Query Builder + native `Migrator` with module-owned migrations & `DatabaseTransactionsManager` `afterCommit()`) with driver-aware `SchemaResolver` (`system`, `credentials`, `master` schemas on `pgsql`/`sqlsrv`, transparent unqualified fallback on `sqlite`/`mysql`); PostgreSQL default in `.env.example` and Compose, SQLite opt-in locally and `:memory:` in `phpunit.xml`.
 - **Auth, Refresh Sessions & RBAC Starter**: `Auth` module with session-bound short-lived JWT (`lcobucci/jwt`, mandatory `exp`/`iat`/`iss`, optional `aud`, `AUTH_STATEFUL_ACCESS_TOKEN=true` enforced outside `local`/`testing`), DB-backed `credentials.refresh_sessions` + `credentials.refresh_token_history` (1 row/session, UUIDv7 `session_id`, in-place CAS rotation, strict `0s` replay revocation enforced outside `local`/`testing`, `AUTH_REFRESH_MAX_LIFETIME` ≥ 60s validated at bootstrap, atomic `AUTH_MAX_SESSIONS=2` eviction), configurable HttpOnly cookie transport (`AUTH_REFRESH_TRANSPORT=cookie|body|both`, default `cookie`) with Origin guards on cookie issuance (`/login`, `/verify-otp`) and consumption (`/refresh`, `/logout`), expired-Bearer + cookie `POST /logout`, opt-in `user_id`-bound 6-digit DB OTP (`credentials.auth_otps`) & Cloudflare Turnstile (both OFF by default), and RBAC (`role:` / `permission:` middleware + `credentials.{roles,permissions,role_permissions,user_roles}` with serialized last-admin locking).
 - **QA Tools**: Pest (+ Pest Arch), PHPStan Level 8, Laravel Pint, GitHub Actions CI (`.github/workflows/ci.yml`).
 
@@ -58,12 +58,16 @@
 
 ## 4. Documentation
 
-- [docs/getting-started.md](docs/getting-started.md)
-- [docs/architecture.md](docs/architecture.md)
-- [docs/modules.md](docs/modules.md)
-- [docs/extensions.md](docs/extensions.md)
-- [docs/runtimes.md](docs/runtimes.md)
-- [docs/deployment.md](docs/deployment.md)
-- [docs/security.md](docs/security.md)
-- [docs/audit-trails.md](docs/audit-trails.md)
-- [docs/development.md](docs/development.md)
+- **Framework Knowledge Base (`docs/`, excluded from `composer create-project` dist archives)**:
+  - [docs/getting-started.md](docs/getting-started.md)
+  - [docs/architecture.md](docs/architecture.md)
+  - [docs/modules.md](docs/modules.md)
+  - [docs/extensions.md](docs/extensions.md)
+  - [docs/runtimes.md](docs/runtimes.md)
+  - [docs/deployment.md](docs/deployment.md)
+  - [docs/security.md](docs/security.md)
+  - [docs/audit-trails.md](docs/audit-trails.md)
+  - [docs/codebook-and-settings.md](docs/codebook-and-settings.md)
+  - [docs/development.md](docs/development.md)
+- **Bundled Developer User Guide (`user_guide/`, English + Bahasa Indonesia, included in `composer create-project`)**:
+  - [user_guide/README.md](user_guide/README.md)
