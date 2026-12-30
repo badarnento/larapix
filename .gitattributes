@@ -1,4 +1,5 @@
 * text=auto eol=lf
 
 /.gitattributes export-ignore
-/docs/analyze-result export-ignore
+/AGENT.md export-ignore
+/docs export-ignore

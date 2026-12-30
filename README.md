@@ -192,6 +192,7 @@ php artisan test --testsuite=Architecture
 
 ## Documentation
 
+- [User Guide (Quick Usage & Architecture Reference)](user_guide/README.md) — bundled inside `composer create-project`
 - [Getting Started & Laravel Cheat Sheet](docs/getting-started.md)
 - [Architecture & Technology Stack](docs/architecture.md)
 - [Application Modules & Per-Schema Database](docs/modules.md)
